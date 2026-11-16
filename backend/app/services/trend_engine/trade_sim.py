@@ -27,6 +27,7 @@ from typing import Literal
 import numpy as np
 
 from app.services import limit_rules
+from app.services.trend_engine.price_series import execution_close
 from app.services.trend_engine.pricing import PriceDomainError
 
 SignalPriceMode = Literal["INVALID", "RAW_APPROX", "ADJUSTED"]
@@ -345,7 +346,9 @@ def simulate(
                         )
                         result.warnings.append(f"UNVALUABLE_POSITION:{code}")
                     continue
-            price = bar.open * (1 - config.slippage_bps / 10000)
+            # M6.7.2：成交价显式走 RAW 执行域（负数/0 会被拒绝）
+            base_price = execution_close(code=code, trade_date=today, close=float(bar.open), source="trade_sim.exit")
+            price = base_price * (1 - config.slippage_bps / 10000)
             gross = price * position.shares
             fee = max(
                 config.min_commission, gross * (config.commission_bps + config.stamp_bps) / 10000
@@ -409,7 +412,11 @@ def simulate(
                 # 只用下单时点已知的信息：上一交易日收盘权益
                 target = previous_equity * config.position_pct
                 budget = min(target, cash)
-                price = bar.open * (1 + config.slippage_bps / 10000)
+                # M6.7.2：成交价显式走 RAW 执行域（负数/0 会被拒绝）
+                base_price = execution_close(
+                    code=code, trade_date=today, close=float(bar.open), source="trade_sim.entry"
+                )
+                price = base_price * (1 + config.slippage_bps / 10000)
                 shares = int(budget / price / 100) * 100
                 if shares <= 0:
                     skipped["cash"] += 1

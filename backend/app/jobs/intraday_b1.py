@@ -45,9 +45,11 @@ from app.services.patterns import (
     MIN_SCORE,
     PATTERNS,
     _volume_engulf as _detect_volume_engulf,
-    build_return_chain_bars as build_bars,
+    build_return_chain_bars,
     is_st,
 )
+from app.services.trend_engine.price_series import ensure_series_domain
+from app.services.trend_engine.pricing import SIGNAL_POLICY
 from app.services.usage import QuotaLevel, level_label, quota_level
 from app.services.trading_days import is_trade_day
 from app.sources.ifind import get_shared_client
@@ -154,7 +156,8 @@ def _scan(
         if is_st(record.get("name")):
             continue
 
-        bars = build_bars([*records, record], code)
+        bars = build_return_chain_bars([*records, record], code)
+        ensure_series_domain(bars, SIGNAL_POLICY)
         for pattern in B1_PATTERNS:
             try:
                 signal = pattern.detect(bars)

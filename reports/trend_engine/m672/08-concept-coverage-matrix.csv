@@ -1,0 +1,7 @@
+dataset,taxonomy,earliest,latest,distinct_days,distinct_entities,null_rows,missing_semantics,backtest_boundary,status
+stock_concept,,2025-03-05,2026-09-28,384,361 concepts,0,仅覆盖涨停股；空=未采集/非涨停,OUTSIDE_COVERAGE outside window,MEASURED
+sector_daily,kph_selected,2025-09-08,2026-09-24,255,未测量,N/A,区间/快照口径,OUTSIDE_COVERAGE outside window,MEASURED
+sector_daily,kph_industry,2025-09-08,2026-09-24,255,未测量,N/A,区间/快照口径,OUTSIDE_COVERAGE outside window,MEASURED
+sector_member,,2026-07-03,2026-09-24,60,275 sectors,N/A,仅 60 交易日；manifest 闸门,OUTSIDE_COVERAGE outside window,MEASURED
+stock_daily,N/A,未测量（本阶段不做全表扫描）,未测量,N/A,N/A,N/A,行情主表,由既有覆盖率闸门控制,NOT_MEASURED
+rps_daily,N/A,未测量,N/A,N/A,N/A,N/A,扫描日才有一行,由 rps_day_status 控制,NOT_MEASURED

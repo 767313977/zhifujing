@@ -25,11 +25,14 @@ from app.services.patterns import (
     OVERSOLD_DEV_PCT,
     OVERSOLD_MA,
     PhaseVerdict,
-    build_return_chain_bars as build_bars,
+    build_return_chain_bars,
     classify_phase,
     oversold_deviation,
     usable_bar,
 )
+from app.services.trend_engine.cache_identity import synthetic_key_parts
+from app.services.trend_engine.price_series import ensure_series_domain
+from app.services.trend_engine.pricing import SIGNAL_POLICY
 from app.sources.base import chunked
 
 logger = logging.getLogger(__name__)
@@ -67,12 +70,12 @@ _TRADE_DAY_INDEX: dict[date, int] | None = None
 #: 没数据）每次请求都会被重新查一遍、重新算一遍。空库时不缓存（同 `_trade_day_index`
 #: 的空表处理）—— 免得把「什么都没有」永久钉住。
 _PHASE_CACHE: dict[str, PhaseVerdict | None] = {}
-_PHASE_CACHE_VERSION: tuple[date, int] | None = None
+_PHASE_CACHE_VERSION: tuple | None = None
 #: 「超跌」筛选的进程内缓存（`load_oversold`）。与阶段判定**分开存**：值类型不同
 #: （这里存「乖离%」或 None），共用一份 dict 会互相覆盖。版本口径与上面完全一样。
 #: None = 算不出来（日线不够 20 根 / 没有数据），同样要缓存，否则次新股每次都要重算。
 _OVERSOLD_CACHE: dict[str, float | None] = {}
-_OVERSOLD_CACHE_VERSION: tuple[date, int] | None = None
+_OVERSOLD_CACHE_VERSION: tuple | None = None
 #: 接口跑在线程池里，多个请求会同时读写这份 dict；只有「命中读 / 写回」几微秒在锁内。
 _PHASE_CACHE_LOCK = threading.Lock()
 
@@ -189,7 +192,9 @@ def _bars_from_rows(rows: Iterable[StockDaily | Row]) -> Bars | None:
     usable = [record for record in records if usable_bar(record)]
     if not usable:
         return None
-    return build_bars(usable)
+    bars = build_return_chain_bars(usable)
+    ensure_series_domain(bars, SIGNAL_POLICY)
+    return bars
 
 
 def _verdict_from_rows(rows: Iterable[StockDaily | Row]) -> PhaseVerdict | None:
@@ -269,15 +274,14 @@ def _compute_verdicts(session: Session, codes: list[str]) -> dict[str, PhaseVerd
     return out
 
 
-def _phase_version(session: Session) -> tuple[date, int] | None:
-    """判定缓存的数据版本 = (**最新日线日**, 那一天的行数)；库还是空的时返回 None。
+_PHASE_IDENTITY = synthetic_key_parts("stock_phase", "stock-phase-1")
 
-    两个查询都走 `stock_daily` 的主键索引（`trade_date` 是首列）：`max` 是取索引尾、
-    计数是那一天的等值区间（约 5300 行），都不到 1 毫秒 —— 相对它省下的十几秒可以忽略。
 
-    为什么要带「那一天的行数」而不是只看日期：同一天里还会陆续补进当天那根（个股页
-    首次打开时的同步、形态扫描给候选股补的日线），日期不变、**行数会变**。详见
-    `_PHASE_CACHE` 那段说明。
+def _phase_version(session: Session) -> tuple | None:
+    """判定缓存的数据版本 = (**最新日线日**, 那一天的行数, 价格域/算法/PIT 身份)。
+
+    库还是空的时返回 None。M6.7.2 起把价格域与算法版本并入版本元组：改了判定口径
+    或价格域语义时，旧缓存整体作废，不再只靠日期/行数。
     """
     latest = session.scalar(select(func.max(StockDaily.trade_date)))
     if latest is None:
@@ -285,7 +289,7 @@ def _phase_version(session: Session) -> tuple[date, int] | None:
     rows_on_latest = session.scalar(
         select(func.count()).select_from(StockDaily).where(StockDaily.trade_date == latest)
     )
-    return latest, int(rows_on_latest or 0)
+    return (latest, int(rows_on_latest or 0), *_PHASE_IDENTITY)
 
 
 def load_phases(session: Session, codes: Iterable[str]) -> dict[str, PhaseVerdict]:

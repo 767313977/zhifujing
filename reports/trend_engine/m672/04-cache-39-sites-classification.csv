@@ -1,0 +1,43 @@
+cache_id,file,line,kind,content,dataset,price_domain_relevant,universe_sector_pit_relevant,algorithm_param_relevant,current_key,target_key,invalidations,safe_to_cache,na_reason,status
+C-01,backend/app/egress_policy.py,43,SINGLETON,出口策略配置,config,no,no,no,签名(path,mtime,size),不变,文件变更,是,与数据语义无关,NOT_APPLICABLE
+C-02,backend/app/egress_policy.py,44,SIGNATURE,配置签名,config,no,no,no,path,mtime,size,不变,文件变更,是,同上,NOT_APPLICABLE
+C-03,backend/app/api/admin.py,88,TTL_STORE,表覆盖统计,admin,no,no,no,时间 TTL,不变,60s TTL,是,运维诊断,NOT_APPLICABLE
+C-04,backend/app/api/anomaly_map.py,317,CONST,容量上限,anomaly,no,no,no,-,-,-,是,常量,CONST_NOT_CACHE
+C-05,backend/app/api/anomaly_map.py,319,TTL_STORE,异动起点,anomaly,no,no,no,参数+时间桶,不变,TTL,是,与价格域无关,NOT_APPLICABLE
+C-06,backend/app/api/anomaly_map.py,359,CONST,容量上限,anomaly,no,no,no,-,-,-,是,常量,CONST_NOT_CACHE
+C-07,backend/app/api/anomaly_map.py,360,TTL_STORE,异动地图,anomaly,no,no,no,交易日+参数,不变,TTL,是,与价格域无关,NOT_APPLICABLE
+C-08,backend/app/api/auction.py,204,TTL_STORE,行业映射,auction,no,yes,no,时间 TTL,不变,TTL,是,仅名称映射,NOT_APPLICABLE
+C-09,backend/app/api/etf.py,44,CONST,容量上限,etf,no,no,no,-,-,-,是,常量,CONST_NOT_CACHE
+C-10,backend/app/api/etf.py,45,TTL_STORE,ETF 跟踪,ETF,no,no,no,库绑定+代码+参数,不变,TTL,是,ETF 独立域,NOT_APPLICABLE
+C-11,backend/app/api/market.py,171,SINGLETON,行业广度,market,no,yes,no,交易日+参数,不变,日期变化,是,非趋势引擎,NOT_APPLICABLE
+C-12,backend/app/api/patterns.py,129,CONST,容量上限,patterns,no,no,no,-,-,-,是,常量,CONST_NOT_CACHE
+C-13,backend/app/api/patterns.py,166,TTL_STORE,形态跟踪结果,patterns+trades,yes,no,yes,cohorts/top/days/start/数据日期,追加 consumer/SYNTHETIC/algo/pit,数据日期或身份变化,是,无,WIRED_IDENTITY
+C-14,backend/app/api/patterns.py,728,TTL_STORE,趋势模板三态,stock_daily+rps,yes,no,yes,engine+day+latest+rows,追加 consumer/SYNTHETIC/algo/pit,数据日期或身份变化,是,无,WIRED_IDENTITY
+C-15,backend/app/api/patterns.py,729,CONST,锁,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-16,backend/app/api/patterns.py,731,CONST,保留天数,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-17,backend/app/api/pools.py,72,CONST,容量上限,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-18,backend/app/api/pools.py,79,TTL_STORE,选股池跟踪,pools,yes,no,yes,data_revision+raw_key,追加 consumer/SYNTHETIC/algo/pit,revision 或身份变化,是,无,WIRED_IDENTITY
+C-19,backend/app/api/stock.py,121,CONST,容量上限,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-20,backend/app/api/stock.py,124,TTL_STORE,个股新闻,news,no,no,no,code+limit,不变,TTL,是,外部新闻,NOT_APPLICABLE
+C-21,backend/app/api/stock.py,129,CONST,锁,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-22,backend/app/api/stock.py,168,CONST,容量上限,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-23,backend/app/api/stock.py,172,TTL_STORE,体检结果,trap,yes,no,yes,code,code+consumer+SYNTHETIC+algo+pit,TTL/身份变化,是,未含 data_revision,PARTIAL_WIRED
+C-24,backend/app/api/stock.py,173,CONST,锁,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-25,backend/app/jobs/collect_etf_bar.py,75,SINGLETON,ETF 份额代码,ETF,no,no,no,库绑定,不变,绑定变化,是,采集侧,NOT_APPLICABLE
+C-26,backend/app/jobs/collect_etf_bar.py,147,SINGLETON,基金类型,ETF,no,no,no,日期,不变,日期变化,是,采集侧,NOT_APPLICABLE
+C-27,backend/app/services/etf_flow.py,100,SINGLETON,可用日期,ETF,no,no,no,库绑定+日期,不变,绑定/日期变化,是,ETF 独立域,NOT_APPLICABLE
+C-28,backend/app/services/etf_flow.py,104,SINGLETON,拆分缓存,ETF,no,no,no,库绑定+区间,不变,绑定/区间变化,是,ETF 独立域,NOT_APPLICABLE
+C-29,backend/app/services/etf_track.py,243,SINGLETON,ETF 数据集,ETF,no,no,no,库绑定+日期,不变,绑定/日期变化,是,ETF 独立域,NOT_APPLICABLE
+C-30,backend/app/services/etf_track.py,430,CONST,行缓存天数,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-31,backend/app/services/financials.py,24,CONST,财务缓存天数,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-32,backend/app/services/research_screen.py,151,TTL_STORE,研究结果,stock_daily+rps+sector,yes,yes,yes,name+day+params+revision,追加 consumer/SYNTHETIC/algo/pit,revision 或身份变化,是,无,WIRED_IDENTITY
+C-33,backend/app/services/research_screen.py,152,CONST,TTL,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-34,backend/app/services/research_screen.py,153,CONST,容量,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-35,backend/app/services/research_screen.py,163,CONST,统计计数器,-,-,-,-,-,-,-,是,诊断,CONST_NOT_CACHE
+C-36,backend/app/services/stock_phase.py,69,TTL_STORE,阶段判定,stock_daily,yes,no,yes,(latest,rows),追加 consumer/SYNTHETIC/algo/pit,日期或身份变化,是,无,WIRED_IDENTITY
+C-37,backend/app/services/stock_phase.py,70,CONST,版本元组,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-38,backend/app/services/stock_phase.py,74,TTL_STORE,超跌判定,stock_daily,yes,no,yes,(latest,rows),追加 consumer/SYNTHETIC/algo/pit,日期或身份变化,是,无,WIRED_IDENTITY
+C-39,backend/app/services/stock_phase.py,75,CONST,版本元组,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-40,backend/app/services/stock_phase.py,77,CONST,锁,-,-,-,-,-,-,-,是,常量,CONST_NOT_CACHE
+C-41,backend/app/services/trade_journal.py,322,TTL_STORE,账本价位,trade_journal,no,no,no,库绑定+日期,不变,绑定/日期变化,是,交易日记独立域,NOT_APPLICABLE
+C-42,backend/app/services/trap.py,618,TTL_STORE,人气榜,external,no,no,no,code,不变,10min TTL,是,外部展示项,NOT_APPLICABLE

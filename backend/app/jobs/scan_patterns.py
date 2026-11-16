@@ -86,11 +86,13 @@ from app.services.patterns import (
     MIN_SCORE,
     WUDAO_MIN_BARS,
     Bars,
-    build_return_chain_bars as build_bars,
+    build_return_chain_bars,
     evaluate,
     is_st,
     usable_bar,
 )
+from app.services.trend_engine.price_series import summarize_bars_domains
+from app.services.trend_engine.pricing import SIGNAL_POLICY
 # 悟道六池的 key 列表 —— 板块关要按它挑（见 `WUDAO_POOL_KEYS`）。成绩单取的就是这六个，
 # 同一个集合，所以直接复用，不再抄一份。
 from app.services.coverage import (
@@ -1000,7 +1002,10 @@ def scan(
         if len(records) < WUDAO_MIN_BARS:
             skipped += 1
             continue
-        bars_map[code] = build_bars(records, code)
+        bars_map[code] = build_return_chain_bars(records, code)
+
+    # M6.7.2：整批校验价格域（全部应为 SYNTHETIC_RETURN_CHAIN；出现 UNKNOWN 即抛）
+    summarize_bars_domains(bars_map, SIGNAL_POLICY)
 
     # 先把每只票的形态全算出来，再决定哪条能落库 —— 华宝早期要排掉**同一只票**上已经
     # 命中的样板/启动（原型 `_early_card_from` 开头就把 start/sample/diverge/dump 退回），

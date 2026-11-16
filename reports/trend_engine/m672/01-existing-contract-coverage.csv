@@ -1,0 +1,19 @@
+contract,file,defined,production_constructed,consumer_wired,evidence
+PriceDomain,backend/app/services/trend_engine/pricing.py,是,是（Bars 元数据 + 生产校验）,是,B2
+PriceSeriesMetadata,pricing.py,是,是（metadata_from_bars）,是,B2
+PriceDomainPolicy/policies,pricing.py,是,是（EXECUTION/SIGNAL/DISPLAY）,是,B2
+validate_price_series,pricing.py,是,是（ensure_series_domain）,是,B2
+require_price_domain,pricing.py,是,是,是,B2
+assert_compatible_price_domains,pricing.py,是,否（生产无混域场景）,否,预留
+build_verified_adjusted_series,pricing.py,是,否（无真实因子）,否,G9 阻塞
+mark_synthetic_return_chain,pricing.py,是,否（Bars 直接写元数据）,否,等价实现
+describe_price_domain,pricing.py,是,否（API 未加字段）,否,B9 提案
+PriceBar/SignalBar/ExecutionBar,pricing.py,是,ExecutionBar 已在成交价构造；PriceBar/SignalBar 未构造,部分,B2
+build_price_bar/to_execution_bar,pricing.py,是,是（execution_close）,是,B2
+security_status.get_security_status,security_status.py,是,否（无历史源）,契约,05 报告
+universe.build_historical_universe,universe.py,是,是（测试/回测守卫）,部分,B6
+data_contracts.propagate/resolve/conflict,data_contracts.py,是,否,否,07 报告
+cache_identity.build_feature_cache_key, cache_identity.py,是,是（build_guarded_feature_key）,部分,B4
+cache_identity.resolve_db_identity,cache_identity.py,是,是,是,B4
+coverage.read_coverage/check_coverage,coverage.py,是,是（测试 + 报告）,部分,B8
+pit_guard.evaluate_backtest_eligibility,pit_guard.py,是,是（backtest_patterns）,是,B5

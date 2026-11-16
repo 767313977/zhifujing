@@ -38,9 +38,11 @@ from app.services import (
     sector_rps,
     trend,
 )
-from app.services.patterns import PATTERNS, Bars, build_return_chain_bars as build_bars, is_st, usable_bar
+from app.services.patterns import PATTERNS, Bars, build_return_chain_bars, is_st, usable_bar
 from app.services.trading_days import recent_trade_days
 from app.services.trend_engine import indicators as te_indicators
+from app.services.trend_engine.price_series import ensure_series_domain
+from app.services.trend_engine.pricing import SIGNAL_POLICY
 from app.sources.base import chunked
 
 logger = logging.getLogger(__name__)
@@ -545,11 +547,15 @@ def _build_trend_bars(session: Session, days: list[date]) -> dict[str, Bars]:
             if usable_bar(item):
                 grouped[code].append(item)
 
-    return {
-        code: build_bars(items, code)
-        for code, items in grouped.items()
-        if len(items) >= trend.TREND_LOOKBACK
-    }
+    bars_map: dict[str, Bars] = {}
+    for code, items in grouped.items():
+        if len(items) < trend.TREND_LOOKBACK:
+            continue
+        bars = build_return_chain_bars(items, code)
+        # M6.7.2：真实生产入口校验价格域（合成链允许，但必须带 PARTIAL 语义）
+        ensure_series_domain(bars, SIGNAL_POLICY)
+        bars_map[code] = bars
+    return bars_map
 
 
 def _filter_trend(

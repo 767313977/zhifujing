@@ -1,0 +1,10 @@
+risk_id,severity,description,evidence,impact,mitigation,status,gate
+R-02,P1,生产 PriceBar/SignalBar 仍未构造；仅 ExecutionBar 在成交价构造,pricing.py / price_series.py / trade_sim.py,信号价域仍以 Bars 元数据表达,本阶段接入 Bars→metadata 校验与 ExecutionBar；PriceBar/SignalBar 待真实因子,部分修复,是（G9-PRICE）
+R-03,P2,成交量/成交额缺失仍按 0 处理,patterns.py:1177-1179,量比类形态可能误判,OHLC/涨跌幅已改为 MissingBarValue；量额缺失标记为展示口径,部分修复,否
+R-04,P1,无授权历史 ST/退市源；严格 PIT 一律 PIT_UNVERIFIED,pit_guard.py + backtest_patterns --research-mode strict_pit,历史回测无法进入正式准入,脚本严格模式阻断；探索模式显式标记,部分修复,是（G9-PIT）
+R-05,P1,历史 universe 无真实成分/退市数据,universe.py,幸存者偏差无法量化,unknown 保留并阻断严格回测,部分修复,是（G2/G9-PIT）
+R-06,P2,39/42 处缓存仅接线 Trend Engine 相关子集,cache_identity.py + 6 处缓存键,其余缓存仍只按日期/参数,逐个分类并记录 N/A 理由；研究/形态/池/阶段/体检已加身份,部分修复,否
+R-07,P2,概念数据自 2025-03-05 起,scripts/m672_probe_coverage.py,覆盖期外样本不可用,coverage.check_coverage 返回 OUTSIDE_COVERAGE；API 未改,部分修复,否
+N-04,P1,API 未输出 price_domain,b9 提案,客户端无法区分口径,只出提案不改 schema,未解决（待批准）,否
+N-05,P2,进程内 TTL 缓存重启清空不能替代运行期隔离,39/42 处,同进程内可能跨版本命中,关键缓存已加入身份；其余标记 N/A,部分修复,否
+N-06,P2,交易模拟 ExecutionBar 只校验成交价（open），未逐 bar 构造,price_series.execution_close,盘中高低价未进入执行对象,成交价是关键路径；后续可逐 bar 构造,已知限制,否

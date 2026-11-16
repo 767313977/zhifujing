@@ -1,0 +1,40 @@
+# M6.7.2 B9 提案：OpenAPI additive diff（未接入生产）
+# 仅展示计划新增的可选字段与响应头；当前代码未应用。
+paths:
+  /api/stock/{code}/daily:
+    get:
+      responses:
+        "200":
+          headers:
+            X-Price-Domain:
+              description: 序列级价格域（RAW / VERIFIED_QFQ / VERIFIED_HFQ / SYNTHETIC_RETURN_CHAIN / UNKNOWN）
+              schema:
+                type: string
+              required: false
+            X-Price-Quality:
+              description: 序列级质量状态（OK / PARTIAL / UNKNOWN / INVALID_DATA）
+              schema:
+                type: string
+              required: false
+components:
+  schemas:
+    StockDailyRow:
+      type: object
+      properties:
+        price_domain:
+          type: string
+          nullable: true
+          description: 可选；缺省 null 表示未声明（客户端不得推断为 RAW）
+          enum: [RAW, VERIFIED_QFQ, VERIFIED_HFQ, SYNTHETIC_RETURN_CHAIN, UNKNOWN]
+        price_meta:
+          type: object
+          nullable: true
+          description: 序列级元数据（仅在明确批准后返回）
+          properties:
+            domain:
+              type: string
+            quality_status:
+              type: string
+            data_revision:
+              type: string
+              description: 内部诊断字段，默认不公开

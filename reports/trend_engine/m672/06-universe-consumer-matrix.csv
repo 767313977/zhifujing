@@ -1,0 +1,9 @@
+consumer,file,universe_source,current_snapshot,unknown_handling,exclusion_reason,coverage_output,pit_revision,status
+backtest_patterns,scripts/backtest_patterns.py,当日 stock_daily 全量,否,保留并阻断 strict,universe.excluded（DELISTED/SUSPENDED 等）,coverage dict + universe_revision,是,接入守卫
+pools.build_pool,backend/app/services/pools.py,rps_daily ∩ stock_daily,是（当日）,不适用,不适用,无,否,当前口径
+research_screen,backend/app/services/research_screen.py,stock_daily 窗口,是（当日）,不适用,不适用,无,否,当前口径
+scan_rps,jobs/scan_rps.py,当日有 pct_chg 的行,是（当日）,覆盖率不足不写库,不适用,pool_count 估计,否,当前口径
+scan_patterns,jobs/scan_patterns.py,当日全市场日线,是（当日）,不适用,不适用,无,否,当前口径
+trend.load_bars,services/trend.py,调用方代码集合,取决于调用方,不适用,不适用,无,否,当前口径
+universe 契约,trend_engine/universe.py,evidence-driven,否,unknown 保留,excluded.reason,coverage + quality,是,WIRED
+pit_guard,trend_engine/pit_guard.py,universe decision,否,STRICT 阻断,exclusion_reasons,metrics.universe_*,是,WIRED

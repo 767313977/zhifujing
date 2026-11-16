@@ -1102,6 +1102,10 @@ class Pattern:
 BAR_REQUIRED_FIELDS = ("open", "high", "low", "close", "pct_chg")
 
 
+class MissingBarValue(ValueError):
+    """必填 OHLC/涨跌幅缺失；禁止把 None 当作 0 参与收益复利。"""
+
+
 def usable_bar(bar: dict) -> bool:
     """一行日线能不能当一根 K 线用：`BAR_REQUIRED_FIELDS` 五项都要非空。
 
@@ -1154,15 +1158,30 @@ def build_return_chain_bars(records: list[dict], code: str = "") -> Bars:
     if not records:
         raise ValueError("build_bars 收到空序列")
 
+    # M6.7.2（R-03）：缺失的开高低收/涨跌幅不得伪装成 0。
+    # 上游 `usable_bar` 已过滤残行，这里做入口断言，防止旁路把 None 变成「零收益」。
+    for index, record in enumerate(records):
+        missing = [field for field in BAR_REQUIRED_FIELDS if record.get(field) is None]
+        if missing:
+            raise MissingBarValue(f"第 {index} 行缺少 {missing}：{code or record.get('date')}")
+        non_finite = [
+            field
+            for field in BAR_REQUIRED_FIELDS
+            if not math.isfinite(float(record[field]))
+        ]
+        if non_finite:
+            raise MissingBarValue(f"第 {index} 行含非有限值 {non_finite}：{code or record.get('date')}")
+
     return build_bars_from_arrays(
         dates=[r["date"] for r in records],
         open_=[float(r["open"]) for r in records],
         high=[float(r["high"]) for r in records],
         low=[float(r["low"]) for r in records],
         close=[float(r["close"]) for r in records],
-        volume=[float(r["volume"] or 0.0) for r in records],
-        amount=[float(r["amount"] or 0.0) for r in records],
-        pct_chg=[float(r["pct_chg"] or 0.0) for r in records],
+        # 成交量/成交额缺失仍按 0 处理（展示口径，不参与收益复利）；见 07 报告
+        volume=[float(r["volume"] if r.get("volume") is not None else 0.0) for r in records],
+        amount=[float(r["amount"] if r.get("amount") is not None else 0.0) for r in records],
+        pct_chg=[float(r["pct_chg"]) for r in records],
         code=code,
     )
 

@@ -1,0 +1,11 @@
+callsite_id,file,line,consumer,old_symbol,new_symbol,required_domain,accepted_domain,validated_by,behavior_change,test
+PC-01,backend/app/api/stock.py,667,展示,patterns.build_bars,patterns.build_return_chain_bars,DISPLAY,全部,DISPLAY_POLICY,无（仅校验）,test_m672_all_price_callers
+PC-02,backend/app/jobs/intraday_b1.py,157,盘中信号,patterns.build_bars,patterns.build_return_chain_bars,SIGNAL,VERIFIED/SYNTHETIC,SIGNAL_POLICY,无,test_m672_all_price_callers
+PC-03,backend/app/jobs/scan_patterns.py,1003,形态扫描,patterns.build_bars,patterns.build_return_chain_bars,SIGNAL,VERIFIED/SYNTHETIC,SIGNAL_POLICY,无,test_m672_all_price_callers
+PC-04,backend/app/services/pools.py,549,选股池,patterns.build_bars,patterns.build_return_chain_bars,SIGNAL,VERIFIED/SYNTHETIC,SIGNAL_POLICY,无,test_m672_all_price_callers
+PC-05,backend/app/services/research_screen.py,670,研究筛选,patterns.build_bars,patterns.build_return_chain_bars,SIGNAL,VERIFIED/SYNTHETIC,SIGNAL_POLICY,无,test_m672_all_price_callers
+PC-06,backend/app/services/stock_phase.py,192,阶段判定,patterns.build_bars,patterns.build_return_chain_bars,SIGNAL,VERIFIED/SYNTHETIC,SIGNAL_POLICY,无,test_m672_all_price_callers
+PC-07,backend/app/services/trend.py,148,趋势模板,patterns.build_bars,patterns.build_return_chain_bars,SIGNAL,VERIFIED/SYNTHETIC,SIGNAL_POLICY,无,test_m672_all_price_callers
+PC-08,scripts/backtest_patterns.py,1949,回测,patterns.build_bars,patterns.build_return_chain_bars,SIGNAL,VERIFIED/SYNTHETIC,研究准入守卫,无,test_m672_all_price_callers
+PC-09,backend/app/services/patterns.py,1178,兼容包装,定义,patterns.build_bars（DeprecationWarning）,任意,任意,弃用警告,仅警告,test_m671_build_bars_price_domains
+PC-10,backend/app/services/trend_engine/trade_sim.py,349/415,执行成交,DailyBar raw,price_series.execution_close,EXECUTION,RAW,EXECUTION_POLICY（ExecutionBar）,非正价格抛错,test_m672_pricebar_signalbar_wiring

@@ -1,0 +1,15 @@
+object_kind,entry,file,line,input,price_domain,metadata,policy,output_quality,constructed
+Bars,build_return_chain_bars,backend/app/services/patterns.py,1118,stock_daily rows,SYNTHETIC_RETURN_CHAIN,price_metadata(dict),SIGNAL(consumer),PARTIAL,是
+Bars,build_bars_from_arrays,backend/app/services/patterns.py,1192,列式数组,SYNTHETIC_RETURN_CHAIN,price_metadata(dict),SIGNAL(consumer),PARTIAL,是
+PriceSeriesMetadata,metadata_from_bars,backend/app/services/trend_engine/price_series.py,41,Bars,SYNTHETIC/UNKNOWN,从 Bars 还原,调用方,跟随输入,是
+PriceSeriesMetadata,ensure_series_domain,price_series.py,58,Bars,SYNTHETIC/UNKNOWN,校验,SIGNAL/DISPLAY,跟随输入,是
+ExecutionBar,execution_close,price_series.py,93,成交价(raw),RAW,source=trade_sim.*,EXECUTION,OK,是
+PriceBar,build_price_bar,pricing.py,74,raw OHLC,RAW/UNKNOWN,可带因子,内部,UNKNOWN/PARTIAL,否（无生产调用）
+SignalBar,to_signal_bar,pricing.py,157,PriceBar,VERIFIED_*,因子血缘,-,-,否（无真实因子）
+Bars,trend.load_bars,backend/app/services/trend.py,86,stock_daily,SYNTHETIC_RETURN_CHAIN,继承,SIGNAL,PARTIAL,是
+Bars,pools._build_trend_bars,backend/app/services/pools.py,505,stock_daily,SYNTHETIC_RETURN_CHAIN,继承,SIGNAL,PARTIAL,是
+Bars,research_screen,backend/app/services/research_screen.py,670,stock_daily,SYNTHETIC_RETURN_CHAIN,继承,SIGNAL,PARTIAL,是
+Bars,stock_phase._bars_from_rows,backend/app/services/stock_phase.py,192,stock_daily,SYNTHETIC_RETURN_CHAIN,继承,SIGNAL,PARTIAL,是
+Bars,scan_patterns,backend/app/jobs/scan_patterns.py,1003,stock_daily,SYNTHETIC_RETURN_CHAIN,继承,SIGNAL,PARTIAL,是
+Bars,intraday_b1,backend/app/jobs/intraday_b1.py,157,实时快照,SYNTHETIC_RETURN_CHAIN,继承,SIGNAL,PARTIAL,是
+Bars,api/stock klines,backend/app/api/stock.py,667,stock_daily,SYNTHETIC_RETURN_CHAIN,继承,DISPLAY,PARTIAL,是

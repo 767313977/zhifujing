@@ -27,7 +27,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import StockDaily, TradeCalendar
-from app.services.patterns import Bars, build_return_chain_bars as build_bars, usable_bar
+from app.services.patterns import Bars, build_return_chain_bars, usable_bar
+from app.services.trend_engine.price_series import ensure_series_domain
+from app.services.trend_engine.pricing import SIGNAL_POLICY
 from app.sources.base import chunked
 
 #: 第 8 条的门槛（RS ≥ 70）
@@ -144,8 +146,11 @@ def load_bars(session: Session, codes: list[str], day: date) -> dict[str, Bars]:
             if usable_bar(item):
                 records[code].append(item)
 
-    return {
-        code: build_bars(items, code)
-        for code, items in records.items()
-        if len(items) >= TREND_LOOKBACK
-    }
+    result: dict[str, Bars] = {}
+    for code, items in records.items():
+        if len(items) < TREND_LOOKBACK:
+            continue
+        bars = build_return_chain_bars(items, code)
+        ensure_series_domain(bars, SIGNAL_POLICY)
+        result[code] = bars
+    return result

@@ -24,8 +24,11 @@ from sqlalchemy.orm import Session
 
 from app.models import RpsDaily, SectorDaily, SectorMember, StockBasic, StockDaily, StockUniverse, TradeCalendar
 from app.services import data_revision, limit_rules, rps as rps_calc, trend
-from app.services.patterns import build_return_chain_bars as build_bars, usable_bar
+from app.services.patterns import build_return_chain_bars, usable_bar
 from app.services.trend_engine import indicators as te_indicators
+from app.services.trend_engine.cache_identity import synthetic_key_parts
+from app.services.trend_engine.price_series import ensure_series_domain
+from app.services.trend_engine.pricing import SIGNAL_POLICY
 
 TREND_STRATEGY = {
     "id": "trend_template",
@@ -189,8 +192,12 @@ def _limited_low_start(session: Session, day: date, **kwargs) -> dict:
         _LOW_START_SLOTS.release()
 
 
+#: M6.7.2：研究结果缓存的价格域/算法/PIT 身份（进入缓存键，防跨版本命中）。
+_FEATURE_IDENTITY = synthetic_key_parts("research_screen", "research-screen-1")
+
+
 def _cache_key(name: str, day: date, params: tuple, state) -> tuple:
-    return (name, str(day), params, state.identity, state.version)
+    return (name, str(day), params, state.identity, state.version, *_FEATURE_IDENTITY)
 
 
 def _cache_get(key: tuple) -> dict | None:
@@ -667,7 +674,8 @@ def _low_start_rows(
             return
         if exclude_bse and limit_rules.is_bse(code):
             return
-        bars = build_bars(items, code)
+        bars = build_return_chain_bars(items, code)
+        ensure_series_domain(bars, SIGNAL_POLICY)
         close, high, low = bars.close, bars.high, bars.low
         window = min(250, len(close))
         lo = float(np.min(low[-window:]))

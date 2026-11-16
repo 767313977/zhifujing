@@ -68,9 +68,12 @@ from app.schemas import (
 )
 from app.services import chip, limit_rules, stock_events, trap
 from app.services.auth import Cooldown, RateLimiter, current_user
-from app.services.patterns import build_return_chain_bars as build_bars
+from app.services.patterns import build_return_chain_bars
+from app.services.trend_engine.price_series import ensure_series_domain
+from app.services.trend_engine.pricing import DISPLAY_POLICY
 from app.services.stock_phase import load_phase
 from app.services.themes import Attribution, attribute
+from app.services.trend_engine.cache_identity import synthetic_key_parts
 from app.services.usage import QuotaLevel, level_label, quota_level
 from app.sources.em_news import fetch_stock_news
 from app.external_guard import enabled as external_fetch_enabled
@@ -171,6 +174,8 @@ TRAP_FETCH_LIMIT = 30
 TRAP_FETCH_WINDOW_SEC = 600
 _trap_cache: dict[str, tuple[datetime, "trap.TrapResult"]] = {}
 _trap_cache_lock = threading.Lock()
+#: M6.7.2：体检缓存的代码/价格域/算法/PIT 身份（不含 date，TTL 600s 兜底数据更新）。
+_TRAP_IDENTITY = synthetic_key_parts("trap", "trap-1")
 _trap_fetch_limiter = RateLimiter(
     limit=TRAP_FETCH_LIMIT,
     window_sec=TRAP_FETCH_WINDOW_SEC,
@@ -179,8 +184,8 @@ _trap_fetch_limiter = RateLimiter(
 
 
 def _trap_key(code: str) -> str:
-    """缓存键：只看代码（体检的基准结果与用户填的背景无关）。"""
-    return code
+    """缓存键：代码 + 价格域/算法/PIT 身份（体检的基准结果与用户填的背景无关）。"""
+    return "|".join((code, *_TRAP_IDENTITY))
 
 
 def _trap_cache_get(key: str) -> "trap.TrapResult | None":
@@ -664,7 +669,7 @@ def _adjusted(items: list[dict], mode: str, *, vol_adjust: bool = False) -> list
     ]
     if not usable:
         return []
-    bars = build_bars(
+    bars = build_return_chain_bars(
         [
             {
                 "date": item["trade_date"],
@@ -679,6 +684,8 @@ def _adjusted(items: list[dict], mode: str, *, vol_adjust: bool = False) -> list
             for item in usable
         ]
     )
+    # M6.7.2：展示域允许合成链，但必须声明（不得把它当正式前复权）
+    ensure_series_domain(bars, DISPLAY_POLICY)
     # 向后复权：整条序列乘这个常数（前复权首日价不会为 0，真为 0 就退回前复权）
     scale = 1.0
     if mode == "hfq" and bars.close[0]:

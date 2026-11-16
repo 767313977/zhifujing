@@ -219,7 +219,7 @@ def test_trap_context_does_not_bypass_cache(db, monkeypatch):
     assert strong.context_boost >= weak.context_boost  # 背景照旧生效
     assert weak.summary.endswith("档")  # 摘要里带上了背景说明
     # 缓存里那份基准结果没有被背景污染（signals 没被就地追加）
-    assert stock_api._trap_cache["300001"][1].signals == []
+    assert stock_api._trap_cache[stock_api._trap_key("300001")][1].signals == []
 
 
 # ------------------------------------------------------------- 4. 低风险项

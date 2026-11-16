@@ -1,0 +1,19 @@
+callsite_id,file,line,field,fields_semantics,current_default,affects_price_or_return,upstream_guard,decision,residual_risk
+MV-01,backend/app/services/patterns.py,1177,volume/amount/OHLC/pct_chg,K线,None→MissingBarValue/量额0,是,usable_bar,入口拒绝 OHLC/pct；量额保留0,量额缺失与真实0不可区分
+MV-02,backend/app/api/auction.py,731,avg_pct,排序键,or 0.0,否,None 单独排后,保留,无
+MV-03,backend/app/sources/tencent.py,146,volume,外部采集,or 0.0,否,供应商缺字段,保留并记录,源数据缺量
+MV-04,backend/app/sources/tencent.py,147,amount,外部采集,or 0.0,否,供应商缺字段,保留并记录,源数据缺额
+MV-05,backend/app/api/sector.py,1445,pct_chg,排序键,or 0.0,否,None 单独排后,保留,无
+MV-06,backend/app/services/industry_breadth.py,44,ratio,排序键,or 0.0,否,None 单独排后,保留,无
+MV-07,backend/app/jobs/intraday_b1.py,198,volume_ratio,展示字段,or 0.0,否,形态内部判定,保留,无
+MV-08,backend/app/jobs/push_brief.py,236,financing/securities,展示汇总,or 0.0,否,缺失即不展示,保留,无
+MV-09,backend/app/services/etf_track.py,200,amount,ETF 累计,or 0.0,否,ETF 独立域,保留,无
+MV-10,backend/app/services/pattern_track.py,845,beat_pct,评分门槛,or 0.0,否,excess 缺失已返回观察,保留（保守）,无
+MV-11,backend/app/services/pools.py,295,factor_score,排序键,or 0.0,否,None 排后,保留,无
+MV-12,backend/app/services/pools.py,931,seal_ratio,评分分位,or 0.0,否,文档声明缺值排最后,保留,缺封单比按最后一名
+MV-13,backend/app/services/pools.py,955,factor_score/score,排序键,or 0.0,否,None 排后,保留,无
+MV-14,backend/app/services/pools.py,1329,rps250,排序键,or 0.0,否,None 排后,保留,无
+MV-15,backend/app/services/pools.py,1579,item[2],排序键,or 0.0,否,None 排后,保留,无
+MV-16,backend/app/services/trade_journal.py,965,avg_return,排序键,or 0.0,否,None 排后,保留,无
+MV-17,backend/app/services/trend_engine/continuation_model.py,371,structure,评分,or 0.0,否,结构缺失会降低分数,保留（保守）,低
+MV-18,backend/app/services/trend_engine/trade_sim.py,158,amount,量比,or 0.0,否,amount_ratio 对 base<=0 返回 None,保留,无

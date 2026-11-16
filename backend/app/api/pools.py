@@ -62,6 +62,7 @@ from app.schemas import (
 )
 from app.services import data_revision, pools, sector_rps as sector_rps_service
 from app.services.stock_meta import industries_of, sectors_of
+from app.services.trend_engine.cache_identity import synthetic_key_parts
 
 logger = logging.getLogger(__name__)
 
@@ -93,8 +94,12 @@ _inflight_lock = threading.Lock()
 _MISS = object()
 
 
+#: M6.7.2：缓存键的价格域/算法/PIT 身份。
+_TRACK_IDENTITY = synthetic_key_parts("pool_track", "pool-track-1")
+
+
 def _effective_key(raw_key: tuple, session: Session) -> tuple | None:
-    """把 `data_revision` 版本向量拼进 `raw_key`，返回最终缓存键。
+    """把 `data_revision` 版本向量与价格域身份拼进 `raw_key`，返回最终缓存键。
 
     revision 读不到 → 返回 None（跳过缓存）。
     """
@@ -103,7 +108,7 @@ def _effective_key(raw_key: tuple, session: Session) -> tuple | None:
         data_revision.log_unavailable(state)
         return None
     # version 是 tuple((domain, revision), ...)，identity 是 ("db", (path, dev, ino), uuid)
-    return ("rev", state.identity, state.version) + raw_key
+    return ("rev", state.identity, state.version, *_TRACK_IDENTITY) + raw_key
 
 
 def _read_cache(final_key: tuple):

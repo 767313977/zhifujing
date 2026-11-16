@@ -172,6 +172,11 @@ from app.models import StockDaily  # noqa: E402
 from app.services import factor_score  # noqa: E402
 from app.services import limit_rules, rps as rps_rules, trend as trend_rules  # noqa: E402
 from app.services import patterns as patterns_module  # noqa: E402
+from app.services.trend_engine.pit_guard import (  # noqa: E402
+    ResearchMode,
+    evaluate_backtest_eligibility,
+    require_backtest_eligible,
+)
 from app.services.patterns import (  # noqa: E402
     BF_MAX_GAP,
     BF_MIN_FLAT,
@@ -183,7 +188,7 @@ from app.services.patterns import (  # noqa: E402
     WUDAO_MIN_BARS,
     Bars,
     build_bars_from_arrays,
-    build_return_chain_bars as build_bars,
+    build_return_chain_bars,
     is_st,
     limit_threshold,
     pattern_min_bars,
@@ -193,6 +198,9 @@ from app.services.patterns import (  # noqa: E402
 from draft_patterns import DRAFT_PATTERNS  # noqa: E402  （同目录的脚本）
 
 logger = logging.getLogger("backtest")
+
+#: 兼容旧脚本/测试对 `backtest_patterns.build_bars` 的引用；新代码用真实函数名。
+build_bars = build_return_chain_bars
 
 # 持有期（交易日）。1/3 日是 2026-10-31 按用户的整改要求补的：短持有期才能看出
 # 「次日开盘买入」这种口径下的真实分布；5/10/20/60 保留，历史结论与它们对齐。
@@ -1812,6 +1820,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--until", default="", help="只统计该日期（含，YYYY-MM-DD）之前的信号"
     )
+    parser.add_argument(
+        "--research-mode",
+        default="non_pit_exploratory",
+        choices=("strict_pit", "current_snapshot", "non_pit_exploratory"),
+        help="研究准入模式：strict_pit 需要历史状态源；current_snapshot 不得用于历史回测",
+    )
+    parser.add_argument("--as-of", default="", help="strict_pit 的样本截止日（YYYY-MM-DD）")
+    parser.add_argument("--known-at", default="", help="strict_pit 的信息可得时间（YYYY-MM-DD）")
     args = parser.parse_args(argv)
 
     since = date.fromisoformat(args.since) if args.since else None
@@ -1847,7 +1863,24 @@ def main(argv: list[str] | None = None) -> int:
             f"（可选：{', '.join(FILTER_CHECKS)}）"
         )
 
+    # M6.7.2（R-04/R-05）：研究准入守卫。无历史状态源时 strict_pit 必须阻断；
+    # 探索模式可以跑，但结果标记为非 PIT，不得进入正式准入统计。
+    mode_map = {
+        "strict_pit": ResearchMode.STRICT_PIT,
+        "current_snapshot": ResearchMode.CURRENT_SNAPSHOT_ONLY,
+        "non_pit_exploratory": ResearchMode.NON_PIT_EXPLORATORY,
+    }
+    eligibility = evaluate_backtest_eligibility(
+        mode=mode_map[args.research_mode],
+        as_of_date=args.as_of or args.until or None,
+        known_at=args.known_at or None,
+        status_quality=None,
+    )
+    if args.research_mode == "strict_pit":
+        require_backtest_eligible(eligibility)
+
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logger.info("研究准入：%s", eligibility.as_dict())
     # 临时覆盖模块常量（`--override`，2026-11-01）：判定函数在**调用时**读模块全局，
     # 所以这里 setattr 就生效；只影响本进程，**不改 `backend/` 里的文件**。
     for item in args.override:
@@ -1946,7 +1979,7 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit("stock_daily 是空的，先跑 collect_kline")
         records_all = _load_bars(latest, research_codes)
         bars_all = {
-            code: build_bars(records, code) for code, records in records_all.items()
+            code: build_return_chain_bars(records, code) for code, records in records_all.items()
         }
         names_all = {
             code: [str(record.get("name") or "") for record in records]

@@ -1,0 +1,9 @@
+entry,current_behavior,research_mode,strict_requires,missing_source_behavior,production_wired,status
+services/limit_rules.limit_pct,当前简称判 ST,CURRENT_SNAPSHOT_ONLY,历史状态事件 + known_at,返回当前档位并标记启发式,否（保留）,PARTIAL
+api/patterns._trend_flags,当前名称过滤 ST,CURRENT_SNAPSHOT_ONLY,同上,不回填历史,否,PARTIAL
+services/research_screen exclude_st,当前名称过滤,CURRENT_SNAPSHOT_ONLY,同上,页面筛选,否,PARTIAL
+scripts/backtest_patterns.py,无准入守卫,三模式可选,as_of + known_at + 状态源,strict 抛 NotBacktestEligible,是,WIRED
+services/trend.load_bars,无 ST 依赖,N/A,无,无,是（价格域校验）,OK
+trend_engine/trade_sim.py,价格域声明,RAW_APPROX/ADJUSTED,不涉及状态,PENDING_REVIEW,是,OK
+security_status.get_security_status,契约,HISTORICAL_QUERY,known_at + available_at,PIT_UNVERIFIED,否（无源）,CONTRACT_ONLY
+universe.build_historical_universe,契约,HISTORICAL_UNIVERSE,universe_revision + 状态证据,unknown 保留,是（回测守卫）,WIRED_PARTIAL

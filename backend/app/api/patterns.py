@@ -55,6 +55,7 @@ from app.services.patterns import (
 )
 from app.services.stock_meta import industries_of, sectors_of
 from app.services.stock_phase import load_oversold, load_phases
+from app.services.trend_engine.cache_identity import synthetic_key_parts
 from app.sources.base import chunked
 
 router = APIRouter(prefix="/api/patterns", tags=["patterns"])
@@ -127,6 +128,9 @@ _WINDOW_ROW_BUDGET = 15000
 # 放宽到 30 分钟不会让「新数据」看不到。
 _TRACK_TTL = timedelta(minutes=30)
 _TRACK_CACHE_MAX = 32
+#: M6.7.2：形态跟踪缓存的价格域/算法/PIT 身份（进键，防跨版本命中）。
+_TRACK_IDENTITY = synthetic_key_parts("pattern_track", "pattern-track-1")
+_TREND_IDENTITY = synthetic_key_parts("pattern_trend", "trend-v1")
 
 
 class _LruCache:
@@ -744,7 +748,7 @@ def _trend_templates(
         return {}
     latest_bar = db.scalar(select(func.max(StockDaily.trade_date)))
     latest_rps = db.scalar(select(func.max(RpsDaily.trade_date))) or latest_bar
-    key: tuple[object, date, date, date, int] | None = None
+    key: tuple | None = None
     if latest_bar is not None:
         rows_on_latest = (
             db.scalar(
@@ -754,7 +758,7 @@ def _trend_templates(
             )
             or 0
         )
-        key = (db.get_bind(), day, latest_bar, latest_rps, rows_on_latest)
+        key = (db.get_bind(), day, latest_bar, latest_rps, rows_on_latest, *_TREND_IDENTITY)
 
     cached: dict[str, bool | None] = {}
     if key is not None:
@@ -1174,7 +1178,7 @@ def track(
     """
     # 缓存键里连「统计起点」一起带上：改了配置就该立刻生效，不能吃旧结果
     start = get_settings().pattern_track_start
-    key = (cohorts, top, track_days, start, *_track_version(db))
+    key = (cohorts, top, track_days, start, *_track_version(db), *_TRACK_IDENTITY)
     cached = _TRACK_CACHE.get(key)
     if cached is not None:
         return cached
@@ -1215,7 +1219,7 @@ def standing(
     想要更早的日子，正确做法是用现在的判定把那些天**重扫一遍**（幂等、零配额）。
     """
     start = get_settings().pool_track_start
-    key = ("standing", cohorts, track_days, line_days, start, *_track_version(db))
+    key = ("standing", cohorts, track_days, line_days, start, *_track_version(db), *_TRACK_IDENTITY)
     cached = _TRACK_CACHE.get(key)
     if cached is not None:
         return cached
