@@ -1,0 +1,13 @@
+risk_id,severity,area,description,evidence,status,planned_resolution
+R-01,P1,exit_codes,M6.7.4 退出码语义与 M6.7.5 §14.2 冲突；既有 CLI 尚未接入,status_codes.EXIT_CODES,OPEN,B9 重映射 + migration note + 测试
+R-02,P1,artifact_security,侧车「签名」为无密钥 SHA-256，无法抵御有写权限的伪造,artifact_manifest L122-L128,OPEN,B11 威胁模型 + 可选 HMAC/原子写/路径校验
+R-03,P1,api_history,31 个历史展示端点无 PIT/known_at/revision,api/*.py alias=date/as_of,OPEN,B2–B5 盘点 + Gateway + shadow
+R-04,P1,api_cache,API 历史展示缓存未绑定 revision/known_at/PIT policy,api/patterns.py /api/pools.py 缓存,OPEN,B6 统一身份
+R-05,P1,health_cache,体检缓存无 revision，TTL 600s,api/stock.py _trap_key,OPEN,B7 三策略评估与决策
+R-06,P1,na_guards,15 个 N/A 仅 AST 静态约束；是否接入 CI/能否发现漂移未验证,tests/test_m674_cache_regression_guards.py,OPEN,B8 强化 + 行为测试
+R-07,P1,scheduler,scheduler 补跑/重试是否保留原始 as_of/revision/幂等键未验证,scheduler.py,OPEN,B10 审计 + 测试
+R-08,P1,data_revision,预检脚本 symlink/硬链接/URI/复制伪装未验证；现有库未安装,reports/.../08-data-revision-preflight.py,OPEN,B12 预检审查 + 恢复演练
+R-09,P2,status_registry,状态登记数与分类数不一致（15 vs 17）,status_codes.py,OPEN,B15 统一
+R-10,P2,api_inventory,端点数字可能已变化,需重盘,OPEN,B2
+R-11,P2,model_invariance,需证明未改模型公式/参数/样本,B17
+R-12,P2,authorization_pack,G3/G9 数据授权材料需整理,B13

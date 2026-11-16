@@ -1,0 +1,11 @@
+diff_id,area,m674_report_claim,current_source_fact,reproduce_command,severity,disposition
+D-01,status_registry,17 个质量状态,STATUS_REGISTRY=15；STATUS_CATEGORIES=17,python -c "from app.services.trend_engine import status_codes as s; print(len(s.STATUS_REGISTRY),len(s.STATUS_CATEGORIES))",P2,B15 统一
+D-02,exit_codes,0/2/3/4/5/6（无语义）,2=数据缺口 3=完整性 4=授权 5=可重试 6=参数；与任务书 §14.2 冲突,读 status_codes.EXIT_CODES,P1,B9 重映射并迁移测试
+D-03,api_inventory,31 个 DISPLAY_HISTORICAL,需按当前路由重盘,scripts/m675_api_inventory.py,P2,B2 重盘
+D-04,artifact_signature,侧车签名防篡改,无密钥 SHA-256；可被重算,artifact_manifest.py L122-L128,P1,B11 威胁模型 + 可选 HMAC + 原子写
+D-05,tests,全量 2315 passed,本轮起点未重跑,pytest,P3,B17 重跑
+D-06,tests,m674 定向 125,m674 定向 125,pytest -k m674,P3,一致
+D-07,data_revision,18 项注入,18 编号 + 6 预检 = 24,pytest test_m674_data_revision_fault_injection.py,P3,一致
+D-08,cache_lines,行号,行号漂移；符号存在,P3,符号级校验
+D-09,api_pit,31 端点无 PIT,确认无 known_at/revision；需追踪底层是否 current snapshot,P1,B2/B5 追踪
+D-10,data_revision,未安装任何现有库,四个原始库 status 不可用；无安装痕迹,只读查询,P1,B12 预检

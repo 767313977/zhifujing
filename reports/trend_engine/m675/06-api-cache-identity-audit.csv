@@ -1,0 +1,14 @@
+cache_id,file,symbol,endpoint_scope,date_keyed,mode_keyed,revision_keyed,known_at_keyed,ttl,risk,disposition
+API-C01,backend/app/api/patterns.py,_TRACK_CACHE,track,page: /track,yes,partial(yes identity),no,no,LRU+TTL,MEDIUM,DISPLAY_ONLY; PIT 接入需 B6 身份
+API-C02,backend/app/api/patterns.py,_TREND_CACHE,hits/trend_flags,yes,yes identity,no,no,4 天,MEDIUM,DISPLAY_ONLY
+API-C03,backend/app/api/pools.py,_track_cache,pools track,yes,yes identity,yes(revision),no,TTL,LOW,WIRED_IDENTITY
+API-C04,backend/app/api/stock.py,_news_cache,news,code+limit,n/a,no,no,600s,LOW,DISPLAY_ONLY 外部新闻
+API-C05,backend/app/api/stock.py,_trap_cache,trap,code+identity,yes,n/a,requires revision,no,600s,LOW（无 revision 时禁用）
+API-C06,backend/app/api/anomaly_map.py,_START_CACHE,anomaly map,yes,no,no,no,30min,LOW,DISPLAY_ONLY
+API-C07,backend/app/api/anomaly_map.py,_MAP_CACHE,anomaly map,yes,no,no,no,90s,LOW,DISPLAY_ONLY
+API-C08,backend/app/api/auction.py,_industry_cache,auction,yes,no,no,no,6h,LOW,DISPLAY_ONLY
+API-C09,backend/app/api/etf.py,_track_cache,etf track,yes,no,no,no,TTL,LOW,ETF 独立域
+API-C10,backend/app/api/market.py,_INDUSTRY_CACHE,industry breadth,yes,no,no,no,TTL,LOW,DISPLAY_ONLY
+API-C11,backend/app/api/admin.py,_coverage_cache,admin coverage,yes,no,no,no,10min,LOW,运维
+API-C12,backend/app/services/research_screen.py,_CACHE,research screen,yes,yes,yes(revision),no,LRU+TTL,LOW,WIRED_IDENTITY
+API-C13,backend/app/services/stock_phase.py,_PHASE_CACHE,phase,yes(version),yes identity,no,no,version dict,MEDIUM,DISPLAY_ONLY; 不进正式研究

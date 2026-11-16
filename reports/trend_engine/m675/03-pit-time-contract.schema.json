@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trend-engine/pit-time-contract/v1",
+  "title": "Historical Time / PIT Contract",
+  "type": "object",
+  "required": ["effective_at", "announced_at", "known_at", "ingested_at", "as_of", "as_of_precision", "timezone", "trading_date", "calendar_version"],
+  "properties": {
+    "effective_at": {"type": "string", "format": "date-time"},
+    "announced_at": {"type": ["string", "null"], "format": "date-time"},
+    "known_at": {"type": ["string", "null"], "format": "date-time"},
+    "ingested_at": {"type": ["string", "null"], "format": "date-time"},
+    "as_of": {"type": ["string", "null"], "format": "date-time"},
+    "as_of_precision": {"enum": ["TRADING_CLOSE", "NATURAL_DAY", "EXACT", null]},
+    "timezone": {"type": "string", "minLength": 1},
+    "trading_date": {"type": ["string", "null"], "format": "date"},
+    "calendar_version": {"type": ["string", "null"]},
+    "data_revision": {"type": ["string", "null"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"as_of": {"type": "string"}}},
+      "then": {"required": ["as_of_precision", "calendar_version"]}
+    }
+  ],
+  "x-rules": [
+    "known_at >= announced_at（后来公告不得回填成过去已知）",
+    "ingested_at >= announced_at 且 ingested_at >= known_at",
+    "known_at <= as_of（否则 PIT_UNVERIFIED）",
+    "effective_at 可以晚于 as_of（事实尚未生效），但必须显式标记",
+    "所有 datetime 必须带时区，禁止 naive",
+    "区间为双闭区间 [start, end]"
+  ]
+}
