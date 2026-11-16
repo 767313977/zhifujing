@@ -1,0 +1,13 @@
+finding_id,severity,finding,evidence,resolution,status
+F-01,P1,M6.7.4 报告 31 个历史端点实际为 50,02-api-route-inventory.csv,更新报告/矩阵/测试,CLOSED
+F-02,P1,退出码语义与任务书冲突,status_codes.EXIT_CODES,按任务书重映射 + 更新测试 + 迁移说明,CLOSED
+F-03,P1,侧车签名是无密钥 SHA256,artifact_signature_security,可选 HMAC + 威胁模型,CLOSED（生产密钥待批准）
+F-04,P1,体检缓存无 revision,test_m675_health_cache,revision 不可用禁用跨请求缓存,CLOSED
+F-05,P1,15 N/A 约束未验证 CI,test_m675_cache_na_ci_guards,CI 断言 + 负向注入,CLOSED
+F-06,P1,scheduler 重试未持久化上下文,10-scheduler-*,JobContext 契约；生产未接线,GAP（需后续批准）
+F-07,P1,data_revision 预检可被 symlink/硬链接/复制绕过,12-preflight-audit,加固 + 测试,CLOSED
+F-08,P2,状态登记 15 vs 分类 17,01-m674-report-source-diff,记录并统一分类,CLOSED
+F-09,P2,API 缓存无 revision,06-audit,新身份契约；旧缓存保留 DISPLAY_ONLY,GAP（需迁移批准）
+F-10,P2,旧有效 artifact 可重放,11-threat-model,记录限制；需外部账本,GAP
+F-11,P3,4 个既有测试因缓存策略变化失败,全量回归,更新 fixture/断言（未弱化）,CLOSED
+F-12,P3,CLI 未批量接入退出码,09-cli-inventory,opt-in 两个正式 CLI,GAP（需迁移批准）

@@ -1,0 +1,6 @@
+capability,gate,missing_fields,minimum_interface,minimum_sample,budget,storage_location,payload_persist_allowed,personal_vs_commercial,redistribution_limit,pit_verification,fallback_if_unmet,evidence_status
+G9-PRICE,G9-PRICE,复权因子/方向/基准日/算法版本/历史覆盖,复权因子按证券+日期；含方向与基准日；含算法版本,3 只证券 × 2 次除权 + 1 次送转,待批准（建议 ≤50 请求）,隔离 staging（非四库）,默认否；需书面许可,个人授权≠商业许可；网站再分发需商业条款,禁止镜像/再分发,因子 known_at ≤ as_of 且与公告一致,PRICE_DOMAIN_UNAVAILABLE + 不构造 VERIFIED,已有 M6.4 样本目录但无因子血缘
+G9-CA,G9-PRICE,分红/送转/配股/公告时间/生效时间,公司行为明细（含 announced_at/effective_at）,近 3 年 20 个事件,待批准,隔离 staging,需许可,商业许可需覆盖再分发,禁止镜像,事件 known_at ≤ as_of,UNKNOWN + 不升级复权,仅有字段设计（M6.3）
+G9-PIT,G9-PIT,历史 ST/退市/停牌 + known_at,证券状态事件（effective/announced/known）,3 只 ST + 2 只退市 + 3 次停牌,待批准,隔离 staging,默认否,个人≠商业,禁止再分发,known_at 与公告一致且不可回填,PIT_UNVERIFIED + 阻断正式研究,无任何真实历史状态源
+G3,G3,历史板块成分/in-out 日期,成分变更事件（effective/known/source）,2 个板块 × 2 年月度快照,待批准,隔离 staging,默认否,个人≠商业,禁止再分发,成分 known_at ≤ as_of;无未来成分,UNIVERSE_UNKNOWN_MEMBERS + 阻断,仅有当前快照
+G1-G2,G1/G2,指数/板块日线缺口,日线补采（按日期区间）,2026-01 至 2026-09 缺口清单,现有采集额度内,研究库（只读校验）,否,既有采集许可,仅站内使用,以交易日历校验,缺口标记 NO_COVERAGE_DATA,已有采集链路

@@ -1,0 +1,6 @@
+option,scope,api_schema_change,http_status_change,default_behavior_change,client_compatibility,cache_impact,monitoring,rollback,approval_required,recommendation
+A,内部 shadow diagnostics,no,no,no,FULL,none,可观测,无需,no,推荐并已实施
+B,可选响应元数据（quality/pit）,yes(additive),no,no,ADDITIVE（旧客户端忽略新字段）,键需含 schema 版本,需新增仪表,关闭字段,yes,后续
+C,拒绝/警告历史日期,no,yes(400/422),yes,BREAKING（前端日期切换）,无,需错误监控,恢复旧逻辑,yes,不推荐
+D,版本化历史 API,/v2,no,no,no,PARALLEL,独立缓存,独立监控,下线 v2,yes,长期推荐
+E,raw display + 禁止正式研究,no,no,no,FULL,无,文档/审计,无需,no,推荐并已实施
