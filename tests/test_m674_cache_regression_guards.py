@@ -142,14 +142,15 @@ def test_na_scopes_do_not_touch_price_volume_or_pit() -> None:
         assert not overlap, f"{row['cache_id']} {path.name} 出现研究依赖：{overlap}"
 
 
-def test_trap_cache_key_contains_identity_but_no_revision() -> None:
+def test_trap_cache_key_contains_identity_and_requires_revision() -> None:
     source = (ROOT / "backend/app/api/stock.py").read_text(encoding="utf-8")
     assert 'synthetic_key_parts("trap", "trap-1")' in source
     assert "_TRAP_IDENTITY" in source
-    assert "return \"|\".join((code, *_TRAP_IDENTITY))" in source
-    assert "data_revision" not in source
-    assert "resolve_db_identity" not in source
+    assert 'base = "|".join((code, *_TRAP_IDENTITY))' in source
+    assert "resolve_db_identity(session)" in source
     assert "TRAP_TTL_SEC = 600" in source
+    # M6.7.5：无 revision 时返回 None（禁用跨请求缓存），不得用旧键冒充
+    assert "return None" in source
 
 
 def test_trap_result_only_used_by_api_display() -> None:

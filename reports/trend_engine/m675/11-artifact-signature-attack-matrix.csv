@@ -1,0 +1,15 @@
+attack_id,attack,expected_detection,implemented_control,test
+A-01,修改 artifact 内容保留 sidecar,ARTIFACT_CONTENT_MISMATCH,artifact_hash=内容 SHA256,test_attack_1
+A-02,修改 manifest 字段,MANIFEST_SIGNATURE_MISMATCH/SIGNATURE_INVALID,canonical hash 签名,test_attack_2
+A-03,用其他 artifact 的 sidecar 替换,CONTENT/PATH/SIGNATURE 不匹配,artifact_path + hash,test_attack_3
+A-04,旧 manifest 套新 artifact,PATH/CONTENT 不匹配,artifact_path + hash,test_attack_4
+A-05,删除签名,SIGNATURE_MISSING,verify 必查,test_attack_5
+A-06,损坏签名,SIGNATURE_INVALID,HMAC/SHA256 校验,test_attack_6
+A-07,修改 schema version,SCHEMA_VERSION_UNSUPPORTED,SUPPORTED_SCHEMAS,test_attack_7
+A-08,未知 key id,KEY_ID_MISMATCH,expected_key_id,test_attack_8
+A-09,symlink 指向目录外,SYMLINK_PATH / ManifestError,is_symlink + 父路径检查,test_attack_9
+A-10,并发写导致 artifact/sidecar 不匹配,CONTENT_MISMATCH 或最终一致,路径级写锁 + 原子替换,test_concurrent
+A-11,写入中断,不留下 artifact,_atomic_write 失败删除,test_attack_11
+A-12,恢复旧有效签名文件,内部哈希仍通过（已知限制）,需外部 artifact_id 账本,test_attack_12
+A-13,路径 traversal,ManifestError,拒绝 ..,test_path_traversal
+A-14,无密钥 SHA256 伪造,无法检测（有写权限者可重算）,提供可选 HMAC-SHA256,test_valid_sha_and_hmac

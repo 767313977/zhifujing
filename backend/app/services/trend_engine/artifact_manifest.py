@@ -14,8 +14,12 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import os
 import re
+import tempfile
+import threading
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +27,26 @@ from pathlib import Path
 UNKNOWN = "UNKNOWN"
 NOT_AVAILABLE = "N/A"
 DATA_REVISION_UNKNOWN = "DATA_REVISION_UNKNOWN"
+
+SCHEMA_VERSION = "m675-manifest-1"
+SIGNATURE_SHA256 = "SHA256"
+SIGNATURE_HMAC = "HMAC-SHA256"
+SUPPORTED_SCHEMAS = {SCHEMA_VERSION, "m674-manifest-1"}
+
+#: 同一路径的并发写串行化，避免 artifact/sidecar 交叉覆盖。
+_WRITE_LOCKS: dict[str, threading.Lock] = {}
+_WRITE_LOCKS_GUARD = threading.Lock()
+
+
+def _write_lock(path: Path) -> threading.Lock:
+    key = str(path.resolve())
+    with _WRITE_LOCKS_GUARD:
+        lock = _WRITE_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _WRITE_LOCKS[key] = lock
+        return lock
+
 
 FORMAL_REPORT_ALLOWED = True
 
@@ -103,6 +127,10 @@ class ArtifactManifest:
     formal_report_allowed: bool = False
     unknown_reasons: dict = field(default_factory=dict)
     artifact_hash: str = ""
+    #: M6.7.5：schema 版本 / 签名算法 / key id（不保存任何密钥）。
+    schema_version: str = SCHEMA_VERSION
+    signature_algorithm: str = SIGNATURE_SHA256
+    key_id: str = ""
 
     def as_dict(self) -> dict:
         payload = asdict(self)
@@ -178,6 +206,9 @@ def build_manifest(
     pit_policy_version: str | None = None,
     unknown_reasons: dict | None = None,
     created_at: str | None = None,
+    schema_version: str = SCHEMA_VERSION,
+    signature_algorithm: str = SIGNATURE_SHA256,
+    key_id: str = "",
 ) -> ArtifactManifest:
     """构造 manifest；所有缺失值一律显式 UNKNOWN，不猜当前值。"""
     reasons = dict(unknown_reasons or {})
@@ -210,6 +241,9 @@ def build_manifest(
         quality_status=str(quality_status),
         formal_report_allowed=bool(formal_report_allowed),
         unknown_reasons=reasons,
+        schema_version=schema_version,
+        signature_algorithm=signature_algorithm,
+        key_id=key_id,
     )
     if _contains_abs_path(manifest.db_identity) or _contains_abs_path(manifest.as_dict()):
         raise ManifestError("manifest 不得包含个人绝对路径或库文件路径")
@@ -221,6 +255,12 @@ def validate_manifest(manifest: ArtifactManifest | dict) -> dict:
     payload = manifest.as_dict() if isinstance(manifest, ArtifactManifest) else dict(manifest)
     flags: list[str] = []
     reasons = payload.get("unknown_reasons") or {}
+    schema = payload.get("schema_version")
+    if schema and schema not in SUPPORTED_SCHEMAS:
+        flags.append("SCHEMA_VERSION_UNSUPPORTED")
+    algorithm = payload.get("signature_algorithm") or SIGNATURE_SHA256
+    if algorithm not in {SIGNATURE_SHA256, SIGNATURE_HMAC}:
+        flags.append("SIGNATURE_ALGORITHM_UNSUPPORTED")
     for name in REQUIRED_FIELDS:
         value = payload.get(name)
         if name in UNKNOWN_ALLOWED_WITH_REASON and reasons.get(name):
@@ -246,8 +286,9 @@ def validate_manifest(manifest: ArtifactManifest | dict) -> dict:
             flags.append(f"UNKNOWN_WITHOUT_REASON_{name.upper()}")
     signature = payload.get("manifest_signature")
     if signature:
-        if signature != manifest_hash(payload):
+        if algorithm == SIGNATURE_SHA256 and signature != manifest_hash(payload):
             flags.append("MANIFEST_SIGNATURE_MISMATCH")
+        # HMAC 需要密钥，由 verify_artifact 完成
     elif payload.get("artifact_hash") and payload["artifact_hash"] != manifest_hash(payload):
         flags.append("ARTIFACT_HASH_MISMATCH")
     return {
@@ -269,44 +310,146 @@ def require_formal_manifest(manifest: ArtifactManifest | dict) -> dict:
     return verdict
 
 
+def _assert_safe_target(target: Path) -> None:
+    if ".." in target.parts:
+        raise ManifestError("产物路径不得包含 ..")
+    for part in (target, *target.parents):
+        if part.exists() and part.is_symlink():
+            raise ManifestError(f"拒绝写入 symlink 路径：{part}")
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temp_name = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_name, path)
+    except Exception:
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
+        raise
+
+
+def _sign(body: dict, signing_key: bytes | None) -> str:
+    if signing_key:
+        return hmac.new(signing_key, _canonical(_signature_body(body)).encode("utf-8"), hashlib.sha256).hexdigest().upper()
+    return hashlib.sha256(_canonical(_signature_body(body)).encode("utf-8")).hexdigest().upper()
+
+
 def write_artifact(
     path: Path | str,
     payload,
     manifest: ArtifactManifest,
     *,
     formal: bool = False,
+    signing_key: bytes | None = None,
+    key_id: str = "",
 ) -> dict:
-    """写产物 + 同名 `.manifest.json` 侧车文件。
+    """写产物 + 同名 `.manifest.json` 侧车文件（原子替换）。
 
     - `formal=True` 时先过门禁；未准入/不完整直接抛错，**不静默跳过**；
-    - manifest 携带产物哈希，两者稳定关联；
-    - manifest 写入失败时不留下产物文件。
+    - 传入 `signing_key` 时使用 HMAC-SHA256（密钥不落盘），否则为 SHA-256
+      （只能发现损坏/简单篡改，不能抵御有写权限的伪造）；
+    - symlink / `..` 路径拒绝；产物与侧车一致哈希。
     """
     target = Path(path)
+    _assert_safe_target(target)
+    with _write_lock(target):
+        return _write_artifact_locked(
+            target, payload, manifest, formal=formal, signing_key=signing_key, key_id=key_id
+        )
+
+
+def _write_artifact_locked(
+    target: Path,
+    payload,
+    manifest: ArtifactManifest,
+    *,
+    formal: bool,
+    signing_key: bytes | None,
+    key_id: str,
+) -> dict:
+    """单路径串行化后的实际写入。"""
     if formal:
         require_formal_manifest(manifest)
-    verdict = validate_manifest(manifest)
+    algorithm = SIGNATURE_HMAC if signing_key else SIGNATURE_SHA256
+    documented = replace(manifest, signature_algorithm=algorithm, key_id=key_id)
+    documented = replace(documented, artifact_hash=manifest_hash(documented))
+    verdict = validate_manifest(documented)
     if not verdict["valid"]:
         raise ManifestError(f"manifest 非法：{verdict['flags']}")
 
-    documented = replace(manifest, **{"artifact_hash": manifest_hash(manifest)})
     payload_text = (
         payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False, indent=2, default=str)
     )
     artifact_digest = hashlib.sha256(payload_text.encode("utf-8")).hexdigest().upper()
     manifest_payload = documented.as_dict()
     manifest_payload["artifact_hash"] = artifact_digest
-    manifest_payload["manifest_signature"] = manifest_hash(documented.as_dict())
+    manifest_payload["manifest_signature"] = _sign(documented.as_dict(), signing_key)
     manifest_payload["artifact_path"] = target.name
 
     sidecar = target.with_name(target.name + ".manifest.json")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    sidecar.write_text(
-        json.dumps(manifest_payload, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    sidecar_text = json.dumps(manifest_payload, ensure_ascii=False, indent=2)
+    _atomic_write(target, payload_text)
     try:
-        target.write_text(payload_text, encoding="utf-8")
+        _atomic_write(sidecar, sidecar_text)
     except Exception:
-        sidecar.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
         raise
     return {"artifact": str(target), "manifest": str(sidecar), "artifact_hash": artifact_digest}
+
+
+def verify_artifact(
+    path: Path | str,
+    sidecar: Path | str | None = None,
+    *,
+    signing_key: bytes | None = None,
+    expected_key_id: str | None = None,
+) -> dict:
+    """独立校验产物与侧车；返回 flags，不抛异常。"""
+    target = Path(path)
+    sidecar_path = Path(sidecar) if sidecar else target.with_name(target.name + ".manifest.json")
+    flags: list[str] = []
+    if target.is_symlink() or sidecar_path.is_symlink():
+        flags.append("SYMLINK_PATH")
+    if not target.exists():
+        flags.append("ARTIFACT_MISSING")
+    if not sidecar_path.exists():
+        flags.append("SIDECAR_MISSING")
+    if flags:
+        return {"valid": False, "flags": flags}
+    try:
+        payload = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {"valid": False, "flags": ["SIDECAR_UNREADABLE"]}
+
+    schema = payload.get("schema_version")
+    if schema and schema not in SUPPORTED_SCHEMAS:
+        flags.append("SCHEMA_VERSION_UNSUPPORTED")
+    algorithm = payload.get("signature_algorithm") or SIGNATURE_SHA256
+    signature = payload.get("manifest_signature")
+    if not signature:
+        flags.append("SIGNATURE_MISSING")
+    if expected_key_id is not None and payload.get("key_id", "") != expected_key_id:
+        flags.append("KEY_ID_MISMATCH")
+    if payload.get("artifact_path") != target.name:
+        flags.append("ARTIFACT_PATH_MISMATCH")
+    body = target.read_text(encoding="utf-8")
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest().upper()
+    if digest != payload.get("artifact_hash"):
+        flags.append("ARTIFACT_CONTENT_MISMATCH")
+    if signature:
+        if algorithm == SIGNATURE_HMAC:
+            if signing_key is None:
+                flags.append("SIGNATURE_KEY_REQUIRED")
+            elif signature != _sign(payload, signing_key):
+                flags.append("SIGNATURE_INVALID")
+        elif algorithm == SIGNATURE_SHA256:
+            if signature != manifest_hash(payload):
+                flags.append("SIGNATURE_INVALID")
+        else:
+            flags.append("SIGNATURE_ALGORITHM_UNSUPPORTED")
+    return {"valid": not flags, "flags": flags}

@@ -73,7 +73,7 @@ from app.services.trend_engine.price_series import ensure_series_domain
 from app.services.trend_engine.pricing import DISPLAY_POLICY
 from app.services.stock_phase import load_phase
 from app.services.themes import Attribution, attribute
-from app.services.trend_engine.cache_identity import synthetic_key_parts
+from app.services.trend_engine.cache_identity import resolve_db_identity, synthetic_key_parts
 from app.services.usage import QuotaLevel, level_label, quota_level
 from app.sources.em_news import fetch_stock_news
 from app.external_guard import enabled as external_fetch_enabled
@@ -167,6 +167,10 @@ def _cache_news(key: tuple[str, int], value: StockNewsOut) -> None:
 # ⚠️ 与新闻缓存同一套：加锁（同步接口跑在线程池里会并发写）、有上限、只缓存成功结果
 # （`trap.base_check` 返回 None 或抛异常都不写缓存 —— 否则一次源故障会让这只票 10 分钟内
 # 都显示"查不到这个代码"）。
+#
+# ⚠️ M6.7.5 B7：缓存键除 code + 价格域/算法/PIT 身份外，**要求 data_revision 可用**；
+# 不可用时 `_trap_key` 返回 None，调用方跳过跨请求缓存（只在请求内复用），避免把
+# 数据更新前的体检结论继续当成当前结论。
 TRAP_TTL_SEC = 600
 TRAP_CACHE_MAX = 256
 #: 缓存未命中、真要打外网时的按用户限流（命中缓存不计数）
@@ -183,9 +187,20 @@ _trap_fetch_limiter = RateLimiter(
 )
 
 
-def _trap_key(code: str) -> str:
-    """缓存键：代码 + 价格域/算法/PIT 身份（体检的基准结果与用户填的背景无关）。"""
-    return "|".join((code, *_TRAP_IDENTITY))
+def _trap_key(code: str, session: Session | None = None) -> str | None:
+    """缓存键：代码 + 价格域/算法/PIT 身份（+ 可用时的 data_revision）。
+
+    M6.7.5 B7：`data_revision` 不可用时**返回 None**，调用方必须跳过跨请求缓存
+    （请求内仍可复用结果）。这样不会用旧结果冒充更新后的体检结论。
+    """
+    base = "|".join((code, *_TRAP_IDENTITY))
+    if session is None:
+        return base
+    try:
+        identity = resolve_db_identity(session)
+    except Exception:  # noqa: BLE001 - 任何身份失败都禁用跨请求缓存
+        return None
+    return f"{base}|{identity}" if identity else None
 
 
 def _trap_cache_get(key: str) -> "trap.TrapResult | None":
@@ -195,7 +210,11 @@ def _trap_cache_get(key: str) -> "trap.TrapResult | None":
         if item is None:
             return None
         if datetime.now() - item[0] < timedelta(seconds=TRAP_TTL_SEC):
-            return item[1]
+            value = item[1]
+            if value is not None and hasattr(value, "level"):
+                return value
+            _trap_cache.pop(key, None)  # 缓存值损坏 → fail closed
+            return None
         _trap_cache.pop(key, None)
         return None
 
@@ -377,7 +396,8 @@ def risk_badges(
     rows = []
     for code in unique:
         badges: list[RiskBadgeOut] = []
-        cached = _trap_cache_get(_trap_key(code))
+        cache_key = _trap_key(code, session)
+        cached = _trap_cache_get(cache_key) if cache_key else None
         if cached is not None and cached.level in ("high", "medium"):
             badges.append(
                 RiskBadgeOut(
@@ -1013,8 +1033,8 @@ def trap_check(
     `context` 命中「朋友推荐 / 群里 / 老师 / 内幕」等词时**只上调等级、不改评分**。
     """
     code = _code(code)
-    key = _trap_key(code)
-    base = _trap_cache_get(key)
+    key = _trap_key(code, session)
+    base = _trap_cache_get(key) if key else None
     if base is None:
         # 只有真要出外网时才计数：同一只票 10 分钟内的反复打开全部命中缓存、不占额度
         user_key = f"trap:{user.id}"
@@ -1032,7 +1052,8 @@ def trap_check(
             raise HTTPException(
                 status_code=400, detail=f"查不到这个代码「{code}」，请确认后重试"
             )
-        _trap_cache_put(key, base)
+        if key:
+            _trap_cache_put(key, base)
     # 背景只上调等级、不改评分，且是纯本地计算 —— 每次现算，不写回缓存
     result = trap.apply_context(base, context)
     return TrapCheckOut(

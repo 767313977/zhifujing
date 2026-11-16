@@ -40,7 +40,7 @@ from app.schemas import (
     TradeJournalIn,
     WatchlistPatchIn,
 )
-from app.services import auth, trap
+from app.services import auth, data_revision, trap
 from app.services.auth import PUBLIC_PATHS  # noqa: F401  - 见 logout 用例
 from app.timeutil import today_cn
 
@@ -97,6 +97,8 @@ def db(tmp_path):
             )
         )
         session.commit()
+        # M6.7.5：体检缓存要求 data_revision 可用
+        data_revision.install(session)
         yield session, user
 
 
@@ -219,7 +221,9 @@ def test_trap_context_does_not_bypass_cache(db, monkeypatch):
     assert strong.context_boost >= weak.context_boost  # 背景照旧生效
     assert weak.summary.endswith("档")  # 摘要里带上了背景说明
     # 缓存里那份基准结果没有被背景污染（signals 没被就地追加）
-    assert stock_api._trap_cache[stock_api._trap_key("300001")][1].signals == []
+    cache_key = stock_api._trap_key("300001", session)
+    assert cache_key is not None
+    assert stock_api._trap_cache[cache_key][1].signals == []
 
 
 # ------------------------------------------------------------- 4. 低风险项

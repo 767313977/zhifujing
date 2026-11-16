@@ -138,6 +138,7 @@ history.db 由 `scripts/backfill_history.py` 用腾讯补出来（零配额）�
 import argparse
 import logging
 import math
+import os
 import sys
 import time
 from array import array
@@ -3032,4 +3033,8 @@ def _report_data_limits(
 
 
 if __name__ == "__main__":
+    if os.environ.get("M675_EXIT_CODES") == "1":
+        from app.services.trend_engine.cli_contract import run_cli
+
+        raise SystemExit(run_cli(main))
     sys.exit(main())

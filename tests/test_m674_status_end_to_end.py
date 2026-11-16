@@ -36,13 +36,15 @@ def test_unknown_status_is_never_success() -> None:
 
 
 def test_exit_codes_distinguish_failure_classes() -> None:
+    # M6.7.5 §14.2 契约：0/2/3/4/5/6
     assert sc.exit_code_for("PASS") == 0
     assert sc.exit_code_for("IN_COVERAGE") == 0
-    assert sc.exit_code_for(sc.PIT_UNVERIFIED) == 2
-    assert sc.exit_code_for(sc.DATA_QUALITY_INVALID) == 3
-    assert sc.exit_code_for("AUTHORIZATION_REQUIRED") == 4
-    assert sc.exit_code_for(sc.CACHE_IDENTITY_INCOMPLETE) == 5
-    assert sc.exit_code_for("PARAMETER_ERROR") == 6
+    assert sc.exit_code_for("PARAMETER_ERROR") == 2
+    assert sc.exit_code_for(sc.PIT_UNVERIFIED) == 4
+    assert sc.exit_code_for(sc.DATA_QUALITY_INVALID) == 6
+    assert sc.exit_code_for("AUTHORIZATION_REQUIRED") == 5
+    assert sc.exit_code_for(sc.CACHE_IDENTITY_INCOMPLETE) == 3
+    assert sc.exit_code_for(sc.OUTSIDE_COVERAGE) == 3
 
 
 def test_retryable_and_non_retryable_are_separated() -> None:
@@ -67,7 +69,7 @@ def test_diagnostic_summary_has_no_paths_or_tokens() -> None:
     assert "C:\\" not in text and "/Users/" not in text
     assert "token" not in text.lower()
     assert summary["worst_status"] == sc.DATA_QUALITY_INVALID
-    assert summary["exit_code"] == 3
+    assert summary["exit_code"] == 6
     assert all("next_action" in item for item in summary["items"])
 
 

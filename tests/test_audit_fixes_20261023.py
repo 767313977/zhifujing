@@ -37,7 +37,7 @@ from app.models import (
     UserSession,
 )
 from app.schemas import TradePlanIn
-from app.services import auth, trap
+from app.services import auth, data_revision, trap
 from app.timeutil import now_cn
 
 DAY = date(2026, 10, 23)
@@ -51,6 +51,8 @@ def db(tmp_path):
     models.Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     with session_factory() as session:
+        # M6.7.5：体检缓存要求 data_revision 可用（否则禁用跨请求缓存）
+        data_revision.install(session)
         yield session
     engine.dispose()
 

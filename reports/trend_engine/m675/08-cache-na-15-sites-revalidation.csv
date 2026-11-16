@@ -1,0 +1,16 @@
+cache_id,file,symbol,file_exists,symbol_exists,imports_clean,scope_clean,wrapper_checked,dynamic_call,ci_executed,runtime_assertion,final_classification,note
+C-01,backend/app/egress_policy.py,_cache,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-03,backend/app/api/admin.py,_coverage_cache,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-05,backend/app/api/anomaly_map.py,_START_CACHE,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-07,backend/app/api/anomaly_map.py,_MAP_CACHE,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-08,backend/app/api/auction.py,_industry_cache,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-10,backend/app/api/etf.py,_track_cache,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-11,backend/app/api/market.py,_INDUSTRY_CACHE,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-20,backend/app/api/stock.py,_news_cache,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-25,backend/app/jobs/collect_etf_bar.py,_share_codes,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-26,backend/app/jobs/collect_etf_bar.py,_FUND_TYPES_CACHE,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-27,backend/app/services/etf_flow.py,_usable_days_cached,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-28,backend/app/services/etf_flow.py,split_codes,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-29,backend/app/services/etf_track.py,_DATA_CACHE,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-41,backend/app/services/trade_journal.py,_LEVELS_CACHE,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试
+C-42,backend/app/services/trap.py,_HOT_CACHE,yes,yes,yes,yes,yes,no,yes,no,NOT_APPLICABLE,AST import + scope + wrapper + 负向注入测试

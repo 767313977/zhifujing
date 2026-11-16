@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 PRICE_DOMAIN_UNKNOWN = "PRICE_DOMAIN_UNKNOWN"
 PRICE_DOMAIN_UNAVAILABLE = "PRICE_DOMAIN_UNAVAILABLE"
 PIT_UNVERIFIED = "PIT_UNVERIFIED"
@@ -164,6 +167,7 @@ CATEGORY_DATA_GAP = "NON_RETRYABLE_DATA_GAP"
 CATEGORY_AUTHORIZATION = "AUTHORIZATION_REQUIRED"
 CATEGORY_PARAMETER = "PARAMETER_ERROR"
 CATEGORY_INTEGRITY = "DATA_INTEGRITY_FAILURE"
+CATEGORY_NOT_ELIGIBLE = "NOT_ELIGIBLE"
 
 STATUS_CATEGORIES: dict[str, str] = {
     "PASS": CATEGORY_OK,
@@ -172,8 +176,8 @@ STATUS_CATEGORIES: dict[str, str] = {
     "NON_PIT_EXPLORATORY": CATEGORY_DATA_GAP,
     PRICE_DOMAIN_UNKNOWN: CATEGORY_DATA_GAP,
     PRICE_DOMAIN_UNAVAILABLE: CATEGORY_DATA_GAP,
-    PIT_UNVERIFIED: CATEGORY_DATA_GAP,
-    NOT_BACKTEST_ELIGIBLE: CATEGORY_DATA_GAP,
+    PIT_UNVERIFIED: CATEGORY_NOT_ELIGIBLE,
+    NOT_BACKTEST_ELIGIBLE: CATEGORY_NOT_ELIGIBLE,
     OUTSIDE_COVERAGE: CATEGORY_DATA_GAP,
     NO_COVERAGE_DATA: CATEGORY_DATA_GAP,
     CACHE_IDENTITY_INCOMPLETE: CATEGORY_RETRYABLE_TRANSIENT,
@@ -185,13 +189,16 @@ STATUS_CATEGORIES: dict[str, str] = {
     "PARAMETER_ERROR": CATEGORY_PARAMETER,
 }
 
+#: M6.7.5 §14.2 契约：0 成功 / 2 参数 / 3 数据缺口 / 4 准入拒绝 / 5 授权 / 6 完整性。
+#: 可重试暂时故障按「数据缺口」返回 3（调用方可重试）。
 EXIT_CODES: dict[str, int] = {
     CATEGORY_OK: 0,
-    CATEGORY_DATA_GAP: 2,
-    CATEGORY_INTEGRITY: 3,
-    CATEGORY_AUTHORIZATION: 4,
-    CATEGORY_RETRYABLE_TRANSIENT: 5,
-    CATEGORY_PARAMETER: 6,
+    CATEGORY_PARAMETER: 2,
+    CATEGORY_DATA_GAP: 3,
+    CATEGORY_RETRYABLE_TRANSIENT: 3,
+    CATEGORY_NOT_ELIGIBLE: 4,
+    CATEGORY_AUTHORIZATION: 5,
+    CATEGORY_INTEGRITY: 6,
 }
 
 
@@ -215,8 +222,9 @@ def diagnostic_summary(statuses: list[str], *, context: str | None = None) -> di
         CATEGORY_RETRYABLE_TRANSIENT: 1,
         CATEGORY_DATA_GAP: 2,
         CATEGORY_PARAMETER: 3,
-        CATEGORY_AUTHORIZATION: 4,
-        CATEGORY_INTEGRITY: 5,
+        CATEGORY_NOT_ELIGIBLE: 4,
+        CATEGORY_AUTHORIZATION: 5,
+        CATEGORY_INTEGRITY: 6,
     }
     for status in statuses:
         info = describe_status(status)
@@ -240,3 +248,12 @@ def diagnostic_summary(statuses: list[str], *, context: str | None = None) -> di
         "exit_code": exit_code_for(worst),
         "items": entries,
     }
+
+
+def diagnostic_id(*parts: str, status: str = "") -> str:
+    """稳定诊断 ID：用于 request → service → cache → revision → artifact 关联。
+
+    只接受短标识；不输出路径/密钥。
+    """
+    payload = json.dumps([*parts, status], ensure_ascii=False, separators=(",", ":"))
+    return "diag-" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]

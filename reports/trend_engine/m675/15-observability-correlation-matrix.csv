@@ -1,0 +1,8 @@
+layer,signal,propagation,unknown_status,retryable,non_retryable,exit_code,test
+API shadow,query_mode/status/allowed,PolicyDecision.as_dict,fail closed,display degraded,blocked,no HTTP change,test_api_shadow_diagnostics
+CLI,status/category/exit_code,CliResult + stderr,exit 3,3,4/5/6,0/2/3/4/5/6,test_cli_exit_codes
+Scheduler,job status,completion_status,FAILED→6,PARTIAL→3,FAILED→6,3/6,test_scheduler_temporal
+Artifact,manifest flags,ManifestError→integrity,reject,无,6,6,test_manifest_failure
+Cache,identity/validate entry,miss/fail closed,miss,无,no-cache,n/a,test_api_cache_identity
+Data revision,ready/unverifiable,no-cache,unverifiable,install/repair,corrupt→unverifiable,n/a,test_revision_preflight
+Diagnostics,diagnostic_id,request→service→cache→revision→artifact,stable,no,no,n/a,test_diagnostic_id

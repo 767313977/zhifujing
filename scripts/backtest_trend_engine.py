@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import random
 import sys
 from collections import defaultdict
@@ -1326,4 +1327,8 @@ def _write_markdown(path: Path, report: dict) -> None:
 
 
 if __name__ == "__main__":
+    if os.environ.get("M675_EXIT_CODES") == "1":
+        from app.services.trend_engine.cli_contract import run_cli
+
+        raise SystemExit(run_cli(main))
     raise SystemExit(main())

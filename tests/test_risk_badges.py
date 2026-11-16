@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api import stock as stock_api
 from app.models import AppUser, Base, StockEventCache
-from app.services import trap
+from app.services import data_revision, trap
 from app.timeutil import today_cn
 
 CODE = "300001"
@@ -53,8 +53,11 @@ def db(tmp_path):
             ]
         )
         session.commit()
-        # 体检缓存：模拟个股页刚看过（2026-11-04 起缓存键只按 code）
-        stock_api._trap_cache[stock_api._trap_key(CODE)] = (
+        # M6.7.5：体检缓存要求 data_revision 可用；本 fixture 安装后模拟“个股页刚看过”
+        data_revision.install(session)
+        cache_key = stock_api._trap_key(CODE, session)
+        assert cache_key is not None
+        stock_api._trap_cache[cache_key] = (
             datetime.now(),
             trap.TrapResult(
                 code=CODE,
@@ -68,7 +71,7 @@ def db(tmp_path):
             ),
         )
         yield session, user
-        stock_api._trap_cache.pop(stock_api._trap_key(CODE), None)
+        stock_api._trap_cache.pop(cache_key, None)
 
 
 def test_badges_from_cache_only(db):

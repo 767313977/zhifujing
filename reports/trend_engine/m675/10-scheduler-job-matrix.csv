@@ -1,0 +1,9 @@
+job_id,schedule,purpose,current_only,target_date,retry_policy,idempotency,observed_at,revision_context,risk,note
+collect_daily,15:05 交易日,日线主采集,yes,today,采集锁重试 + late_retry,无显式键,日志记录,无 revision,catch-up 可能使用新数据,建议接入 JobContext
+collect_late_retry,晚间兜底,迟到来源补采,yes,today,单次,无显式键,日志记录,无 revision,可能覆盖主采集结果,需要 revision 边界
+prefetch_members_retry,22:00,板块成员兜底,yes,today,单次,无显式键,日志记录,无 revision,成员变化无版本,需 G3 数据源
+scan_patterns,收盘后,当前形态扫描,yes,today,无,无,有 day 参数,无 revision,无
+scan_rps,收盘后,当前 RPS,yes,today,无,无,有 day,无 revision,无
+intraday_b1,盘中,盘中信号,current snapshot,today,无,无,有,无 revision,无
+alerts,盘中/收盘,推送,yes,today,失败重试（去重 sent）,部分,日志,无 revision,重复推送风险,已有去重
+backup,夜间,数据库备份,no,n/a,无,文件名时间戳,有,不适用,无

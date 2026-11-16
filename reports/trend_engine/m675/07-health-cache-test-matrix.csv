@@ -1,0 +1,4 @@
+strategy,correctness,complexity,performance,revision_unavailable,multi_worker,event_loss_risk,ttl_gap_risk,decision
+A: 加入 data_revision,高,中,略降（每次 resolve 身份）,不可用时必须 no-cache,需每进程读 revision,无,无,✅ 采用（A-lite）
+B: 数据更新事件主动失效,高,高（需要事件总线）,好,不可用,跨进程不可靠,事件丢失即错误,有,不采用
+C: 请求内 memoization,高,低,外网次数上升,可用,天然一致,无,无,备用降级
