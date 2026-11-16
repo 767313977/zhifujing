@@ -1,0 +1,43 @@
+cache_id,file,actual_symbol,declared_symbol,verified_line,symbol_found,final_disposition,wired_identity,na_or_const_guard
+C-01,backend/app/egress_policy.py,_cache,module,43,yes,NOT_APPLICABLE,no,配置对象；不在研究链路
+C-02,backend/app/egress_policy.py,_cache_signature,module,44,yes,CONST_NOT_CACHE,no,签名组成部分非缓存
+C-03,backend/app/api/admin.py,_coverage_cache,coverage,88,yes,NOT_APPLICABLE,no,运维表覆盖统计
+C-04,backend/app/api/anomaly_map.py,_START_CACHE_MAX,module,317,yes,CONST_NOT_CACHE,no,_START_CACHE_MAX
+C-05,backend/app/api/anomaly_map.py,_START_CACHE,_starts,319,yes,NOT_APPLICABLE,no,异动展示；仅用 is_st 名称判断
+C-06,backend/app/api/anomaly_map.py,_MAP_CACHE_MAX,module,359,yes,CONST_NOT_CACHE,no,_MAP_CACHE_MAX
+C-07,backend/app/api/anomaly_map.py,_MAP_CACHE,_map,360,yes,NOT_APPLICABLE,no,异动地图展示
+C-08,backend/app/api/auction.py,_industry_cache,industry,204,yes,NOT_APPLICABLE,no,行业名称映射
+C-09,backend/app/api/etf.py,_TRACK_CACHE_MAX,module,44,yes,CONST_NOT_CACHE,no,_TRACK_CACHE_MAX
+C-10,backend/app/api/etf.py,_track_cache,track,45,yes,NOT_APPLICABLE,no,ETF 独立域
+C-11,backend/app/api/market.py,_INDUSTRY_CACHE,industry,171,yes,NOT_APPLICABLE,no,行业广度展示
+C-12,backend/app/api/patterns.py,_TRACK_CACHE_MAX,module,130,yes,CONST_NOT_CACHE,no,_TRACK_CACHE_MAX
+C-13,backend/app/api/patterns.py,track,track,1155,yes,WIRED_IDENTITY,yes,
+C-14,backend/app/api/patterns.py,_TREND_CACHE,trend_flags,732,yes,WIRED_IDENTITY,yes,
+C-15,backend/app/api/patterns.py,_TREND_CACHE_LOCK,module,733,yes,CONST_NOT_CACHE,no,_TREND_CACHE_LOCK
+C-16,backend/app/api/patterns.py,_TREND_CACHE_DAYS,module,735,yes,CONST_NOT_CACHE,no,_TREND_CACHE_DAYS
+C-17,backend/app/api/pools.py,_TRACK_CACHE_MAX,module,73,yes,CONST_NOT_CACHE,no,_TRACK_CACHE_MAX
+C-18,backend/app/api/pools.py,_track_cache,_track_cache,79,yes,WIRED_IDENTITY,yes,
+C-19,backend/app/api/stock.py,NEWS_CACHE_MAX,module,124,yes,CONST_NOT_CACHE,no,NEWS_CACHE_MAX
+C-20,backend/app/api/stock.py,_news_cache,news,127,yes,NOT_APPLICABLE,no,外部新闻
+C-21,backend/app/api/stock.py,_news_cache_lock,module,132,yes,CONST_NOT_CACHE,no,_news_cache_lock
+C-22,backend/app/api/stock.py,TRAP_CACHE_MAX,module,171,yes,CONST_NOT_CACHE,no,TRAP_CACHE_MAX
+C-23,backend/app/api/stock.py,_trap_cache,trap,175,yes,PARTIAL_WIRED,yes,
+C-24,backend/app/api/stock.py,_trap_cache_lock,module,176,yes,CONST_NOT_CACHE,no,_trap_cache_lock
+C-25,backend/app/jobs/collect_etf_bar.py,_share_codes,share_codes,76,yes,NOT_APPLICABLE,no,采集侧 ETF
+C-26,backend/app/jobs/collect_etf_bar.py,_FUND_TYPES_CACHE,fund_types,147,yes,NOT_APPLICABLE,no,采集侧 ETF
+C-27,backend/app/services/etf_flow.py,_usable_days_cached,usable,105,yes,NOT_APPLICABLE,no,ETF 独立域
+C-28,backend/app/services/etf_flow.py,split_codes,split,128,yes,NOT_APPLICABLE,no,ETF 独立域
+C-29,backend/app/services/etf_track.py,_DATA_CACHE,data,243,yes,NOT_APPLICABLE,no,ETF 独立域
+C-30,backend/app/services/etf_track.py,_ROWS_CACHE_DAYS,module,430,yes,CONST_NOT_CACHE,no,_ROWS_CACHE_DAYS
+C-31,backend/app/services/financials.py,CACHE_DAYS,module,24,yes,CONST_NOT_CACHE,no,CACHE_DAYS
+C-32,backend/app/services/research_screen.py,_CACHE,result,154,yes,WIRED_IDENTITY,yes,
+C-33,backend/app/services/research_screen.py,_CACHE_TTL_SECONDS,module,155,yes,CONST_NOT_CACHE,no,_CACHE_TTL_SECONDS
+C-34,backend/app/services/research_screen.py,_CACHE_MAX_ENTRIES,module,156,yes,CONST_NOT_CACHE,no,_CACHE_MAX_ENTRIES
+C-35,backend/app/services/research_screen.py,_CACHE_STATS,module,166,yes,CONST_NOT_CACHE,no,_CACHE_STATS
+C-36,backend/app/services/stock_phase.py,_PHASE_CACHE,phase,72,yes,WIRED_IDENTITY,yes,
+C-37,backend/app/services/stock_phase.py,_PHASE_CACHE_VERSION,module,73,yes,CONST_NOT_CACHE,no,_PHASE_CACHE_VERSION
+C-38,backend/app/services/stock_phase.py,_OVERSOLD_CACHE,oversold,77,yes,WIRED_IDENTITY,yes,
+C-39,backend/app/services/stock_phase.py,_OVERSOLD_CACHE_VERSION,module,78,yes,CONST_NOT_CACHE,no,_OVERSOLD_CACHE_VERSION
+C-40,backend/app/services/stock_phase.py,_PHASE_CACHE_LOCK,module,80,yes,CONST_NOT_CACHE,no,_PHASE_CACHE_LOCK
+C-41,backend/app/services/trade_journal.py,_LEVELS_CACHE,levels,322,yes,NOT_APPLICABLE,no,交易日记独立域
+C-42,backend/app/services/trap.py,_HOT_CACHE,hot,618,yes,NOT_APPLICABLE,no,外部人气榜展示

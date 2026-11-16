@@ -1,0 +1,11 @@
+batch,command,scope,result,notes
+M6.7.4 定向,pytest tests -k m674,125 项,PASS,11 个新增测试文件
+M6.7.3,pytest -k m673,62 项,PASS,全量套件覆盖
+M6.7.2,pytest -k m672,110 项,PASS,全量套件覆盖
+M6.7.1,pytest -k m671,110 项,PASS,全量套件覆盖
+M6.x,pytest tests/test_trend_m6*.py,179 项,PASS,全量套件覆盖
+Trend Engine 选择,-k trend,650+ 项,PASS,全量套件覆盖
+后端全量,pytest tests,2315 passed / 4 skipped,PASS,428.27s（0:07:08）
+Ruff,ruff check backend/app/services backend/app/api backend/app/jobs tests scripts reports/trend_engine/m674/08-data-revision-preflight.py,全部,PASS,All checks passed
+mypy,无,NOT_RUN,NOT_RUN,未安装，未擅自安装
+安全/性能,test_m674_security_performance.py,8 项,PASS,性能为上界保护，BASELINE_UNAVAILABLE

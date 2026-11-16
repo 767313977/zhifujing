@@ -13,7 +13,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.services.patterns import Bars
+import numpy as np
+
+from app.services.patterns import (
+    QUANTITY_MASK_UNAVAILABLE,
+    Bars,
+    amount_series,
+    quantity_status,
+    volume_series,
+)
 from app.services.trend_engine import config as cfg_module
 from app.services.trend_engine import indicators
 
@@ -44,10 +52,14 @@ def evaluate(
     config = config or cfg_module.ModelAConfig()
     indicator_cfg = config.indicator
     missing: list[str] = []
+    volume = volume_series(bars)
+    amount = amount_series(bars)
+    if quantity_status(bars) == QUANTITY_MASK_UNAVAILABLE:
+        missing.append("量额掩码缺失（不可当真实观测）")
 
-    vol_ratio5 = indicators.volume_ratio(bars.volume, indicator_cfg.volume_window)
-    amount_ratio5 = indicators.amount_ratio(bars.amount, 5)
-    amount_ratio20 = indicators.amount_ratio(bars.amount, indicator_cfg.amount_window)
+    vol_ratio5 = indicators.volume_ratio(volume, indicator_cfg.volume_window)
+    amount_ratio5 = indicators.amount_ratio(amount, 5)
+    amount_ratio20 = indicators.amount_ratio(amount, indicator_cfg.amount_window)
     for name, value in (
         ("成交量比", vol_ratio5),
         ("5日成交额比", amount_ratio5),
@@ -56,17 +68,14 @@ def evaluate(
         if value is None:
             missing.append(name)
 
-    up_down = indicators.up_down_volume_ratio(bars.close, bars.volume, 20)
+    up_down = indicators.up_down_volume_ratio(bars.close, volume, 20)
     if up_down is None:
         missing.append("上涨/下跌量能比")
 
     amount_trend = None
-    amount = bars.amount
-    if len(amount) >= 20 and all(
-        value is not None and value == value for value in amount[-20:]
-    ):
-        short = float(amount[-5:].mean())
-        long = float(amount[-20:].mean())
+    if len(amount) >= 20 and all(np.isfinite(value) for value in amount[-20:]):
+        short = float(np.nanmean(amount[-5:]))
+        long = float(np.nanmean(amount[-20:]))
         if long > 0:
             amount_trend = round(short / long, 2)
 

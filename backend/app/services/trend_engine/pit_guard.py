@@ -12,7 +12,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from enum import Enum
+
+#: PIT 语义/准入边界版本。修改判定规则必须同时升版本，否则旧 eligibility 视为过期。
+PIT_POLICY_VERSION = "pit-1"
+
+#: eligibility 的最大有效期（秒）。超过即视为过期，必须重算。
+MAX_ELIGIBILITY_AGE_SECONDS = 3600
 
 
 class ResearchMode(str, Enum):
@@ -40,6 +47,12 @@ class EligibilityResult:
     formal_report_allowed: bool
     reasons: list[str] = field(default_factory=list)
     metrics: dict = field(default_factory=dict)
+    #: 判定所依据的策略版本与判定时刻；用于识别伪造/过期 token。
+    policy_version: str = PIT_POLICY_VERSION
+    evaluated_at: str = ""
+    #: 判定所依据的 as_of / known_at（与 metrics 分开，便于服务边界复核）。
+    as_of_date: str | None = None
+    known_at: str | None = None
 
     def as_dict(self) -> dict:
         return {
@@ -49,7 +62,24 @@ class EligibilityResult:
             "formal_report_allowed": self.formal_report_allowed,
             "reasons": list(self.reasons),
             "metrics": dict(self.metrics),
+            "policy_version": self.policy_version,
+            "evaluated_at": self.evaluated_at,
+            "as_of_date": self.as_of_date,
+            "known_at": self.known_at,
         }
+
+    def is_stale(self, *, max_age_seconds: int = MAX_ELIGIBILITY_AGE_SECONDS) -> bool:
+        """判定时刻缺失/不可解析/超龄 → 过期（fail closed）。"""
+        if not self.evaluated_at:
+            return True
+        try:
+            stamp = datetime.fromisoformat(self.evaluated_at)
+        except ValueError:
+            return True
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - stamp).total_seconds()
+        return age < -60 or age > max_age_seconds
 
 
 def evaluate_backtest_eligibility(
@@ -66,6 +96,12 @@ def evaluate_backtest_eligibility(
     `universe_decision` 传入 `universe.UniverseDecision`；`status_quality` 传入
     历史状态查询的 `quality_status`（如 `VERIFIED/PARTIAL/PIT_UNVERIFIED`）。
     """
+    evaluated_at = datetime.now(timezone.utc).isoformat()
+    common = {
+        "evaluated_at": evaluated_at,
+        "as_of_date": as_of_date,
+        "known_at": known_at,
+    }
     try:
         parsed = ResearchMode(mode)
     except ValueError:
@@ -75,6 +111,7 @@ def evaluate_backtest_eligibility(
             eligible=False,
             formal_report_allowed=False,
             reasons=["UNKNOWN_RESEARCH_MODE"],
+            **common,
         )
 
     if parsed is ResearchMode.NON_PIT_EXPLORATORY:
@@ -85,6 +122,7 @@ def evaluate_backtest_eligibility(
             formal_report_allowed=False,
             reasons=["NON_PIT_EXPLORATORY_MODE"],
             metrics={"total_samples": total_samples},
+            **common,
         )
 
     if parsed is ResearchMode.CURRENT_SNAPSHOT_ONLY:
@@ -95,6 +133,7 @@ def evaluate_backtest_eligibility(
             formal_report_allowed=False,
             reasons=["CURRENT_SNAPSHOT_NOT_HISTORICAL"],
             metrics={"total_samples": total_samples},
+            **common,
         )
 
     reasons: list[str] = []
@@ -137,6 +176,7 @@ def evaluate_backtest_eligibility(
             formal_report_allowed=False,
             reasons=reasons,
             metrics=metrics,
+            **common,
         )
 
     return EligibilityResult(
@@ -146,6 +186,7 @@ def evaluate_backtest_eligibility(
         formal_report_allowed=True,
         reasons=[],
         metrics=metrics,
+        **common,
     )
 
 

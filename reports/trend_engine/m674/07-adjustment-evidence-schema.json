@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trend-engine/adjustment-evidence/v1",
+  "title": "Adjustment Evidence (PriceBar / SignalBar gate)",
+  "type": "object",
+  "required": [
+    "source_kind",
+    "factor_source",
+    "factor_version",
+    "factor_direction",
+    "factor_base_date",
+    "factor_algorithm",
+    "factor_cumulative_rule",
+    "corporate_action_coverage",
+    "known_at",
+    "effective_date",
+    "provider_id",
+    "dataset_id",
+    "data_revision",
+    "price_domain"
+  ],
+  "properties": {
+    "source_kind": {"enum": ["PROVIDER", "FIXTURE"]},
+    "factor_source": {"type": ["string", "null"], "minLength": 1},
+    "factor_version": {"type": ["string", "null"], "minLength": 1},
+    "factor_direction": {"enum": ["FORWARD", "BACKWARD", null]},
+    "factor_base_date": {"type": ["string", "null"], "format": "date"},
+    "factor_algorithm": {"type": ["string", "null"], "minLength": 1},
+    "factor_cumulative_rule": {"type": ["string", "null"], "minLength": 1},
+    "corporate_action_coverage": {"enum": ["COMPLETE", "PARTIAL", "NONE", null]},
+    "known_at": {"type": ["string", "null"], "format": "date-time"},
+    "effective_date": {"type": ["string", "null"], "format": "date"},
+    "provider_id": {"type": ["string", "null"], "minLength": 1},
+    "dataset_id": {"type": ["string", "null"], "minLength": 1},
+    "data_revision": {"type": ["string", "null"], "minLength": 1},
+    "price_domain": {"enum": ["VERIFIED_QFQ", "VERIFIED_HFQ", "RAW", "UNKNOWN", "SYNTHETIC_RETURN_CHAIN"]},
+    "is_synthetic": {"type": "boolean", "default": false}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"price_domain": {"const": "VERIFIED_QFQ"}}},
+      "then": {"properties": {"factor_direction": {"const": "FORWARD"}}}
+    },
+    {
+      "if": {"properties": {"price_domain": {"const": "VERIFIED_HFQ"}}},
+      "then": {"properties": {"factor_direction": {"const": "BACKWARD"}}}
+    }
+  ],
+  "not": {
+    "anyOf": [
+      {"properties": {"is_synthetic": {"const": true}, "price_domain": {"enum": ["VERIFIED_QFQ", "VERIFIED_HFQ"]}}},
+      {"properties": {"source_kind": {"const": "FIXTURE"}, "price_domain": {"enum": ["VERIFIED_QFQ", "VERIFIED_HFQ"]}}}
+    ]
+  }
+}

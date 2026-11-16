@@ -42,6 +42,8 @@ def make_bars(
         amount=amt,
         pct_chg=pct,
         code="000001",
+        volume_missing=np.zeros(size, dtype=bool),
+        amount_missing=np.zeros(size, dtype=bool),
     )
 
 

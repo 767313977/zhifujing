@@ -1,0 +1,22 @@
+caller,layer,functions_used,writes_report,service_guard,disposition
+scripts/backtest_trend_engine.py,CLI,rb.run_signals / rb.load_matrix / rb.Signal,yes（m6_report/m6_summary）,CLI 守卫 + publish 时 require_formal_backtest,EXPLORATORY_ONLY（strict 时阻断）
+scripts/backtest_research.py,CLI,rb.run_signals / rb.Signal,yes,无 CLI 守卫,rb 内部准入（默认探索，formal=False）
+scripts/backtest_reversal.py,CLI,rb.load_matrix / rb.Signal / rb.Sample,yes,无 CLI 守卫,rb 内部准入（默认探索，formal=False）
+scripts/backtest_patterns.py,CLI,patterns/trend 判定（自带内核；未 import rb）,yes,CLI 守卫,wired（M6.7.2 起）
+scripts/analyze_trend_models_m61.py,CLI,rb.run_signals,yes,无 CLI 守卫,rb 内部准入（默认探索，formal=False）
+scripts/compare_track_kernel.py,CLI,rb.run_signals,yes（对照输出）,无 CLI 守卫,rb 内部准入（默认探索，formal=False）
+scripts/forward_track_c0.py,CLI,rb.run_signals / rb.load_matrix,yes,无 CLI 守卫,rb 内部准入（默认探索，formal=False）
+scripts/forward_store.py,CLI,rb.load_matrix,no,无,只做行情复读，不产出研究结论
+scripts/validate_trend.py,CLI,rb.run_signals / rb.load_matrix,yes,无 CLI 守卫,rb 内部准入（默认探索，formal=False）
+scripts/validate_sector_resonance.py,CLI,rb.run_signals,yes,无 CLI 守卫,rb 内部准入（默认探索，formal=False）
+scripts/run_m61_experiments.py,CLI,rb.run_signals,yes,无 CLI 守卫,rb 内部准入（默认探索，formal=False）
+scripts/m62_reproduce.py,CLI,rb.run_signals,yes,无 CLI 守卫,rb 内部准入（默认探索，formal=False）
+scripts/m62_reconcile_m61_evidence.py,CLI,rb.Signal / rb.Sample,yes（核对报告）,无 CLI 守卫,rb 内部准入（默认探索，formal=False）
+backend/app/api/*,API,未 import research_backtest,no,无,N/A_CURRENT_ONLY（当前页不产出历史研究）
+backend/app/jobs/*,scheduler,未 import research_backtest,no,无,N/A_CURRENT_ONLY（任务只做采集/当前扫描）
+tests/test_research_backtest.py,test,rb.run_signals,no,直接调用,rb 内部准入（默认探索）
+tests/test_backtest_reversal.py,test,rb.BarMatrix / rb.Sample,no,直接调用,只测成交语义
+tests/test_trend_backtest.py,test,rb.run_signals,no,直接调用,rb 内部准入（默认探索）
+tests/test_validation_scripts.py,test,rb.Sample / rb.Signal,no,直接调用,无研究输出
+tests/test_forward_store.py,test,rb.load_matrix,no,直接调用,只做行情复读
+tests/test_forward_track_c0.py,test,rb.Sample / rb.load_matrix,no,直接调用,只做行情复读

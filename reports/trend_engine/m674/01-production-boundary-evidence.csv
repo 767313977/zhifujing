@@ -1,0 +1,24 @@
+entry,layer,location,guard,evidence,conclusion
+scripts/backtest_patterns.py,CLI,main() 约 L1877,evaluate_backtest_eligibility + require_backtest_eligible,守卫在会话/行情加载前,FORMAL_ENTRY_WIRED
+scripts/backtest_trend_engine.py,CLI,main() 约 L825,同上 + m6_research_eligibility.json,守卫在 open_readonly 前,FORMAL_ENTRY_WIRED
+services/research_backtest.py,LIBRARY,run_signals,resolve_research_eligibility（内部重算）; strict 抛 NotBacktestEligible,所有返回路径携带 formal_report_allowed,SERVICE_GUARD_WIRED
+services/research_backtest.py,LIBRARY,load_matrix,无准入（只读行情矩阵）,不产出研究结论,LOW_LEVEL_READ_ONLY
+services/research_backtest.py,LIBRARY,signals_from_*,无准入（信号构造器）,由 run_signals 统一准入,SIGNAL_BUILDER
+backend/app/api/patterns.py,API,/preview /hits /track/detail /summary,无 PIT；仅展示当前库历史行,31 端点矩阵,DISPLAY_HISTORICAL
+backend/app/api/pools.py,API,/rps /first-board /sector-rps* 等,无 PIT；仅展示,DISPLAY_HISTORICAL
+backend/app/api/stock.py,API,/{code}/research-context as_of,cutoff 约束；仅展示,DISPLAY_HISTORICAL
+backend/app/api/stock.py,API,/trap 体检缓存,price domain/algorithm/PIT 身份；无 revision；TTL 600s,base_check 只在 api 层调用,DISPLAY_ONLY
+backend/app/jobs/scan_patterns.py,scheduler,当前扫描,无 research_backtest import,当前快照,N/A_CURRENT_ONLY
+backend/app/jobs/scan_rps.py,scheduler,当前 RPS,无 research_backtest import,N/A_CURRENT_ONLY
+backend/app/jobs/collect_daily.py,scheduler,采集,无研究输出,N/A_CURRENT_ONLY
+backend/app/jobs/scheduler.py,scheduler,调度/补跑,不伪造 as_of；misfire/coalesce,N/A_CURRENT_ONLY
+scripts/backtest_research.py,CLI,rb.run_signals,无 CLI 守卫；库内默认探索,EXPLORATORY_ONLY
+scripts/backtest_reversal.py,CLI,rb.load_matrix / Signal,无 CLI 守卫,EXPLORATORY_ONLY
+scripts/validate_trend.py,CLI,rb.run_signals,无 CLI 守卫,EXPLORATORY_ONLY
+scripts/validate_sector_resonance.py,CLI,rb.run_signals,无 CLI 守卫,EXPLORATORY_ONLY
+scripts/analyze_trend_models_m61.py,CLI,rb.run_signals,无 CLI 守卫,EXPLORATORY_ONLY
+scripts/compare_track_kernel.py,CLI,rb.run_signals,无 CLI 守卫,EXPLORATORY_ONLY
+scripts/forward_track_c0.py,CLI,rb.run_signals,无 CLI 守卫,EXPLORATORY_ONLY
+scripts/run_m61_experiments.py,CLI,rb.run_signals,无 CLI 守卫,EXPLORATORY_ONLY
+scripts/m62_reproduce.py,CLI,rb.run_signals,无 CLI 守卫,EXPLORATORY_ONLY
+scripts/m62_reconcile_m61_evidence.py,CLI,rb.Signal/Sample,无 CLI 守卫,EXPLORATORY_ONLY

@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trend-engine/research-artifact-manifest/v1",
+  "title": "Research Artifact Manifest",
+  "description": "M6.7.4 内部研究产物血缘契约；不对外暴露 API。",
+  "type": "object",
+  "required": [
+    "artifact_id",
+    "artifact_type",
+    "created_at",
+    "code_sha",
+    "branch",
+    "research_mode",
+    "price_domain",
+    "data_revision",
+    "db_identity",
+    "dataset_ids",
+    "provider_ids",
+    "as_of_date",
+    "known_at",
+    "algorithm_version",
+    "params_hash",
+    "eligibility_result",
+    "quality_status",
+    "formal_report_allowed"
+  ],
+  "properties": {
+    "artifact_id": {"type": "string", "minLength": 1},
+    "artifact_type": {
+      "type": "string",
+      "enum": [
+        "backtest_json",
+        "research_csv",
+        "factor_ic",
+        "walk_forward",
+        "bootstrap",
+        "screen_snapshot",
+        "trend_engine_report",
+        "cli_summary",
+        "job_result"
+      ]
+    },
+    "created_at": {"type": "string", "format": "date-time"},
+    "code_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$|^UNKNOWN$"},
+    "branch": {"type": "string", "minLength": 1},
+    "research_mode": {
+      "type": "string",
+      "enum": ["STRICT_PIT", "CURRENT_SNAPSHOT_ONLY", "NON_PIT_EXPLORATORY"]
+    },
+    "price_domain": {
+      "type": "string",
+      "enum": ["RAW", "VERIFIED_QFQ", "VERIFIED_HFQ", "SYNTHETIC_RETURN_CHAIN", "UNKNOWN"]
+    },
+    "price_series_metadata": {"type": "object"},
+    "data_revision": {"type": "string", "minLength": 1},
+    "db_identity": {"type": "string", "minLength": 1},
+    "dataset_ids": {"type": "array", "items": {"type": "string"}},
+    "provider_ids": {"type": "array", "items": {"type": "string"}},
+    "as_of_date": {"type": ["string", "null"], "format": "date"},
+    "known_at": {"type": ["string", "null"]},
+    "universe_revision": {"type": ["string", "null"]},
+    "coverage_window": {"type": ["object", "null"]},
+    "algorithm_version": {"type": "string", "minLength": 1},
+    "params_hash": {"type": "string", "pattern": "^[0-9A-F]{64}$"},
+    "pit_policy_version": {"type": "string"},
+    "eligibility_result": {"$ref": "#/$defs/eligibility"},
+    "quality_status": {"type": "string"},
+    "formal_report_allowed": {"type": "boolean"},
+    "unknown_reasons": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "artifact_hash": {"type": "string", "pattern": "^[0-9A-F]{64}$|^$"},
+    "manifest_signature": {"type": "string", "pattern": "^[0-9A-F]{64}$"},
+    "artifact_path": {"type": "string", "description": "仅文件名，不含绝对路径"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"formal_report_allowed": {"const": true}}},
+      "then": {
+        "required": [
+          "price_series_metadata",
+          "universe_revision",
+          "coverage_window",
+          "pit_policy_version"
+        ],
+        "properties": {
+          "quality_status": {"const": "PASS"},
+          "data_revision": {"not": {"enum": ["UNKNOWN", "DATA_REVISION_UNKNOWN", "N/A"]}},
+          "db_identity": {"not": {"enum": ["UNKNOWN", "DATA_REVISION_UNKNOWN", "N/A"]}},
+          "price_domain": {"not": {"enum": ["UNKNOWN"]}}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "eligibility": {
+      "type": "object",
+      "required": ["mode", "status", "eligible", "formal_report_allowed"],
+      "properties": {
+        "mode": {"type": "string"},
+        "status": {"type": "string"},
+        "eligible": {"type": "boolean"},
+        "formal_report_allowed": {"type": "boolean"},
+        "reasons": {"type": "array", "items": {"type": "string"}},
+        "policy_version": {"type": "string"},
+        "evaluated_at": {"type": "string"},
+        "as_of_date": {"type": ["string", "null"]},
+        "known_at": {"type": ["string", "null"]}
+      }
+    }
+  },
+  "not": {
+    "anyOf": [
+      {"properties": {"db_identity": {"pattern": "^(?:[A-Za-z]:[\\\\/]|/|\\\\\\\\)"}}},
+      {"properties": {"artifact_path": {"pattern": "^(?:[A-Za-z]:[\\\\/]|/|\\\\\\\\)"}}}
+    ]
+  }
+}

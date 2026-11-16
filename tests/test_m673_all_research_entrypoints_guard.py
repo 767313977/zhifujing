@@ -56,5 +56,8 @@ def test_library_entry_has_no_formal_output() -> None:
 
     source = Path(research_backtest.__file__).read_text(encoding="utf-8")
     assert "不生成信号" in source
-    # 库本身不写正式报告；由调用方负责准入
-    assert "evaluate_backtest_eligibility" not in source
+    # M6.7.4：准入已下沉到库自身；库仍然不写正式报告（由调用方拿 eligible 结果再落盘）
+    assert "resolve_research_eligibility(" in source
+    assert "require_formal_backtest(" in source
+    assert "write_text" not in source
+    assert "json.dump" not in source

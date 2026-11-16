@@ -1,0 +1,28 @@
+consumer,file,depends_volume,depends_amount,reads_mask,missing_behavior,evidence
+patterns._volume_ratio,backend/app/services/patterns.py,yes,no,yes(accessor),缺失→0（不可用）,_volume_ratio 改用 volume_series
+patterns._volume_breakout,backend/app/services/patterns.py,yes,no,yes,volume_series 含 NaN → 条件不成立,volume_series(bars)
+patterns._volume_surge,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns._volume_engulf,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns._turtle_breakout,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns._dry_pullback,backend/app/services/patterns.py,yes,no,yes,_safe_mean 遇 NaN 返回 NaN → 不成立,volume_series(bars)
+patterns._cup_handle,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns._flag,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns._pile_up_shrink,backend/app/services/patterns.py,yes,yes,yes,同上,volume_series/amount_series
+patterns._limit_surge_flat,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns._shrink_limit_up,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns._volume_dry_bottom,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns._ma_volume,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns.t_buy_state,backend/app/services/patterns.py,yes,no,yes,量能条件不可用 → 不触发,volume_series(bars)
+patterns._compute_zgb1,backend/app/services/patterns.py,yes,no,yes,vol_shrink 为 NaN → 明细不可用,volume_series(bars)
+patterns._wudao_*（量价段）,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns._huabao_vol_wake,backend/app/services/patterns.py,yes,no,yes,同上,volume_series(bars)
+patterns.classify_phase（价格分支）,backend/app/services/patterns.py,no,no,n/a,纯价格继续,close/high/low
+trend_engine.volume_price.evaluate,backend/app/services/trend_engine/volume_price.py,yes,yes,yes,ratio 为 None + missing 列表,volume_series/amount_series + np.isfinite
+trend_engine.indicators.volume_ratio,backend/app/services/trend_engine/indicators.py,yes,no,由调用方传入,分子 NaN → None,新增 not isfinite(series[-1])
+research_screen._amount_ratio,backend/app/services/research_screen.py,no,yes,yes,窗口含 NaN → None,amount_series + isfinite
+pools._slice_bars,backend/app/services/pools.py,no,no,yes(传递),切片保留掩码,volume_missing/amount_missing 切片
+trend_engine.risk_engine（sliced）,backend/app/services/trend_engine/risk_engine.py,no,no,yes(传递),切片保留掩码,volume_missing/amount_missing 切片
+trend_engine.trade_sim.BarPanel,backend/app/services/trend_engine/trade_sim.py,no,yes,yes,amount_missing → amount_ratio None,既有实现
+scripts/backtest_trend_engine.slice_bars,scripts/backtest_trend_engine.py,no,no,yes(传递),切片保留 price_domain 与量额掩码,M6.7.4 修复（此前丢掩码导致 Model A 无信号）
+api/stock.py K 线展示,backend/app/api/stock.py,yes,yes,no,按库内原值展示（展示层，不参与研究）,非研究消费；缺失显示为空
+scripts/backtest_patterns.py,scripts/backtest_patterns.py,no,no,n/a,不参与形态判定输出,n/a

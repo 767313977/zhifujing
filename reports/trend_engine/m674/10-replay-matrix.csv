@@ -1,0 +1,9 @@
+scenario,changed_input,manifest_change,result_change,expected_behavior,test
+same inputs,none,none,none,manifest_hash 与 result_hash 完全一致,test_same_identity_same_manifest_and_result_hash
+params only,params_hash,manifest_hash 变,result_hash 变,可解释差异且记录 changed_fields,test_params_change_produces_explainable_difference
+data revision only,data_revision,manifest_hash 变,cache key 变,缓存必须失效,test_data_revision_change_invalidates_cache_key
+PIT policy only,pit_policy_version,manifest_hash 变,eligibility 必须重算,旧 eligibility 不得复用,test_pit_policy_change_recomputes_eligibility
+price domain only,price_domain,manifest_hash 变,cache key 变,不得复用旧缓存,test_price_domain_change_invalidates_cache_key
+random seed fixed,none,相同,相同,可重复,test_fixed_seed_is_reproducible_and_unseeded_is_refused
+random seed missing,random_seed,manifest 标记缺失,不确定,拒绝宣称确定性,test_fixed_seed_is_reproducible_and_unseeded_is_refused
+legacy report no manifest,none,无 manifest,无,标记 LEGACY_REPORT_WITHOUT_MANIFEST，不伪造补齐,test_legacy_report_without_manifest_is_flagged_not_filled

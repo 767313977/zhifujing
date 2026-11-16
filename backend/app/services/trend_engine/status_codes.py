@@ -154,3 +154,89 @@ def propagate_statuses(statuses: list[str]) -> str:
         if not describe_status(status)["formal_report_allowed"]:
             return status
     return statuses[0]
+
+
+# ---------------------------------------------------------------- M6.7.4 故障分类
+
+CATEGORY_OK = "OK"
+CATEGORY_RETRYABLE_TRANSIENT = "RETRYABLE_TRANSIENT"
+CATEGORY_DATA_GAP = "NON_RETRYABLE_DATA_GAP"
+CATEGORY_AUTHORIZATION = "AUTHORIZATION_REQUIRED"
+CATEGORY_PARAMETER = "PARAMETER_ERROR"
+CATEGORY_INTEGRITY = "DATA_INTEGRITY_FAILURE"
+
+STATUS_CATEGORIES: dict[str, str] = {
+    "PASS": CATEGORY_OK,
+    "IN_COVERAGE": CATEGORY_OK,
+    "PARTIAL": CATEGORY_DATA_GAP,
+    "NON_PIT_EXPLORATORY": CATEGORY_DATA_GAP,
+    PRICE_DOMAIN_UNKNOWN: CATEGORY_DATA_GAP,
+    PRICE_DOMAIN_UNAVAILABLE: CATEGORY_DATA_GAP,
+    PIT_UNVERIFIED: CATEGORY_DATA_GAP,
+    NOT_BACKTEST_ELIGIBLE: CATEGORY_DATA_GAP,
+    OUTSIDE_COVERAGE: CATEGORY_DATA_GAP,
+    NO_COVERAGE_DATA: CATEGORY_DATA_GAP,
+    CACHE_IDENTITY_INCOMPLETE: CATEGORY_RETRYABLE_TRANSIENT,
+    DATA_REVISION_UNKNOWN: CATEGORY_RETRYABLE_TRANSIENT,
+    VOLUME_MISSING: CATEGORY_RETRYABLE_TRANSIENT,
+    AMOUNT_MISSING: CATEGORY_RETRYABLE_TRANSIENT,
+    DATA_QUALITY_INVALID: CATEGORY_INTEGRITY,
+    "AUTHORIZATION_REQUIRED": CATEGORY_AUTHORIZATION,
+    "PARAMETER_ERROR": CATEGORY_PARAMETER,
+}
+
+EXIT_CODES: dict[str, int] = {
+    CATEGORY_OK: 0,
+    CATEGORY_DATA_GAP: 2,
+    CATEGORY_INTEGRITY: 3,
+    CATEGORY_AUTHORIZATION: 4,
+    CATEGORY_RETRYABLE_TRANSIENT: 5,
+    CATEGORY_PARAMETER: 6,
+}
+
+
+def category_for(status: str) -> str:
+    """未登记状态一律按数据缺口处理（不得当作成功）。"""
+    return STATUS_CATEGORIES.get(status, CATEGORY_DATA_GAP)
+
+
+def exit_code_for(status: str) -> int:
+    """CLI / job 的统一退出码：0 只有 PASS/IN_COVERAGE 才能拿到。"""
+    return EXIT_CODES[category_for(status)]
+
+
+def diagnostic_summary(statuses: list[str], *, context: str | None = None) -> dict:
+    """可读诊断摘要：只输出状态与分类，不输出 token / 绝对路径 / 供应商原始数据。"""
+    entries = []
+    worst = "PASS"
+    worst_rank = -1
+    rank = {
+        CATEGORY_OK: 0,
+        CATEGORY_RETRYABLE_TRANSIENT: 1,
+        CATEGORY_DATA_GAP: 2,
+        CATEGORY_PARAMETER: 3,
+        CATEGORY_AUTHORIZATION: 4,
+        CATEGORY_INTEGRITY: 5,
+    }
+    for status in statuses:
+        info = describe_status(status)
+        category = category_for(status)
+        entries.append(
+            {
+                "status": status,
+                "category": category,
+                "retryable": info["retryable"],
+                "formal_report_allowed": info["formal_report_allowed"],
+                "next_action": info["next_action"],
+            }
+        )
+        if rank[category] > worst_rank:
+            worst_rank = rank[category]
+            worst = status
+    return {
+        "context": context or "",
+        "worst_status": worst,
+        "worst_category": category_for(worst),
+        "exit_code": exit_code_for(worst),
+        "items": entries,
+    }

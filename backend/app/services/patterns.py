@@ -27,6 +27,7 @@ from datetime import date
 import numpy as np
 
 from app.services import limit_rules
+from app.services.trend_engine.status_codes import AMOUNT_MISSING, VOLUME_MISSING
 
 logger = logging.getLogger(__name__)
 
@@ -1068,6 +1069,73 @@ def has_missing_amount(bars: Bars) -> bool:
     return bool(bars.amount_missing is not None and bars.amount_missing.any())
 
 
+# ---------------------------------------------------------------- M6.7.4 量额访问器
+
+QUANTITY_OK = "OK"
+QUANTITY_MASK_UNAVAILABLE = "MASK_UNAVAILABLE"
+QUANTITY_STATUS_VOLUME_MISSING = VOLUME_MISSING
+QUANTITY_STATUS_AMOUNT_MISSING = AMOUNT_MISSING
+
+
+@dataclass(frozen=True, slots=True)
+class QuantityReading:
+    """一次量/额读取：数值 + 有效性 + 状态。缺失时 `value=None`，绝不返回 0。"""
+
+    value: float | None
+    valid: bool
+    status: str
+
+
+def _masked_quantity(values, mask) -> np.ndarray:
+    """返回带 NaN 的量/额序列；**掩码缺失一律 fail closed（全部 NaN）**。"""
+    array = np.asarray(values, dtype=float)
+    if mask is None:
+        return np.full(array.shape, np.nan)
+    return np.where(np.asarray(mask, dtype=bool), np.nan, array)
+
+
+def volume_series(bars: Bars) -> np.ndarray:
+    """成交量序列（缺失位置为 NaN）。旧构造器缺掩码 → 全 NaN，不再当真实观测。"""
+    return _masked_quantity(bars.volume, bars.volume_missing)
+
+
+def amount_series(bars: Bars) -> np.ndarray:
+    """成交额序列（缺失位置为 NaN）。旧构造器缺掩码 → 全 NaN。"""
+    return _masked_quantity(bars.amount, bars.amount_missing)
+
+
+def _quantity_at(bars: Bars, index: int, *, field: str) -> QuantityReading:
+    values, mask, missing_status = (
+        (bars.volume, bars.volume_missing, QUANTITY_STATUS_VOLUME_MISSING)
+        if field == "volume"
+        else (bars.amount, bars.amount_missing, QUANTITY_STATUS_AMOUNT_MISSING)
+    )
+    if mask is None:
+        return QuantityReading(None, False, QUANTITY_MASK_UNAVAILABLE)
+    if bool(np.asarray(mask, dtype=bool)[index]):
+        return QuantityReading(None, False, missing_status)
+    return QuantityReading(float(np.asarray(values, dtype=float)[index]), True, QUANTITY_OK)
+
+
+def volume_at(bars: Bars, index: int) -> QuantityReading:
+    return _quantity_at(bars, index, field="volume")
+
+
+def amount_at(bars: Bars, index: int) -> QuantityReading:
+    return _quantity_at(bars, index, field="amount")
+
+
+def quantity_status(bars: Bars) -> str:
+    """整条序列的量额可用性（取最差）：MASK_UNAVAILABLE > VOLUME/AMOUNT_MISSING > OK。"""
+    if bars.volume_missing is None or bars.amount_missing is None:
+        return QUANTITY_MASK_UNAVAILABLE
+    if bars.volume_missing.any():
+        return QUANTITY_STATUS_VOLUME_MISSING
+    if bars.amount_missing.any():
+        return QUANTITY_STATUS_AMOUNT_MISSING
+    return QUANTITY_OK
+
+
 @dataclass(slots=True)
 class Signal:
     """一个形态的命中结果。"""
@@ -1531,16 +1599,25 @@ def _trailing_run(flags: np.ndarray) -> int:
 
 
 def _safe_mean(values: np.ndarray) -> float:
-    finite = values[np.isfinite(values)]
-    return float(finite.mean()) if finite.size else 0.0
+    """窗口均值；窗口内任一值缺失（NaN）→ 返回 NaN，不拿剩余值冒充完整窗口。"""
+    array = np.asarray(values, dtype=float)
+    if array.size == 0:
+        return 0.0
+    if not np.all(np.isfinite(array)):
+        return float("nan")
+    return float(array.mean())
 
 
 def _volume_ratio(bars: Bars, window: int) -> float:
-    """当日成交量 / 前 window 日均量。"""
+    """当日成交量 / 前 window 日均量；任一端缺失返回 0（不可用，不是真实放量）。"""
     if len(bars) < window + 1:
         return 0.0
-    base = _safe_mean(bars.volume[-window - 1 : -1])
-    return float(bars.volume[-1] / base) if base > 0 else 0.0
+    series = volume_series(bars)
+    base = _safe_mean(series[-window - 1 : -1])
+    if not math.isfinite(base) or base <= 0:
+        return 0.0
+    value = float(series[-1] / base)
+    return value if math.isfinite(value) else 0.0
 
 
 # ---------------------------------------------------------------- 形态实现
@@ -1693,7 +1770,7 @@ def _turtle_breakout(bars: Bars) -> Signal | None:
     if close <= prior_high:
         return None
 
-    amount = float(bars.amount[-1])
+    amount = float(amount_series(bars)[-1])
     if amount < TURTLE_MIN_AMOUNT:
         return None
 
@@ -1775,8 +1852,8 @@ def _volume_engulf(bars: Bars) -> Signal | None:
     if not (open_ <= prev_close and close >= prev_open):
         return None
 
-    prev_volume = float(bars.volume[-2])
-    volume = float(bars.volume[-1])
+    prev_volume = float(volume_series(bars)[-2])
+    volume = float(volume_series(bars)[-1])
     if prev_volume <= 0:
         return None
     ratio = volume / prev_volume
@@ -1823,10 +1900,10 @@ def _dry_pullback(bars: Bars) -> Signal | None:
             continue
 
         prior = slice(len(bars) - days - DRY_PULLBACK_UP_WINDOW, len(bars) - days)
-        up_volume = _safe_mean(bars.volume[prior])
+        up_volume = _safe_mean(volume_series(bars)[prior])
         if up_volume <= 0:
             continue
-        ratio = _safe_mean(bars.volume[seg]) / up_volume
+        ratio = _safe_mean(volume_series(bars)[seg]) / up_volume
         if ratio > DRY_PULLBACK_MAX_VOL_RATIO:
             continue
 
@@ -1974,8 +2051,8 @@ def _cup_handle(bars: Bars) -> Signal | None:
         return None
 
     rise = slice(trough_rel, right_rel + 1)
-    rise_volume = _safe_mean(bars.volume[-CUP_WINDOW:][rise])
-    handle_volume = _safe_mean(bars.volume[-CUP_WINDOW:][handle])
+    rise_volume = _safe_mean(volume_series(bars)[-CUP_WINDOW:][rise])
+    handle_volume = _safe_mean(volume_series(bars)[-CUP_WINDOW:][handle])
     ratio = handle_volume / rise_volume if rise_volume > 0 else 1.0
     if ratio > CUP_HANDLE_VOL_RATIO:
         return None
@@ -2179,8 +2256,8 @@ def _flag(bars: Bars) -> Signal | None:
     if retrace > FLAG_MAX_RETRACE:
         return None
 
-    pole_volume = _safe_mean(bars.volume[-total:][pole_start : peak + 1])
-    flag_volume = _safe_mean(bars.volume[-total:][peak + 1 :])
+    pole_volume = _safe_mean(volume_series(bars)[-total:][pole_start : peak + 1])
+    flag_volume = _safe_mean(volume_series(bars)[-total:][peak + 1 :])
     vol_ratio = flag_volume / pole_volume if pole_volume > 0 else 1.0
     if vol_ratio > FLAG_MAX_VOL_RATIO:
         return None
@@ -2232,7 +2309,7 @@ def _three_stage(bars: Bars) -> Signal | None:
         bars.close,
         bars.high,
         bars.low,
-        bars.volume,
+        volume_series(bars),
         bars.open,
     )
     size = len(bars)
@@ -2357,7 +2434,7 @@ def _limit_surge_flat(bars: Bars) -> Signal | None:
         bars.close,
         bars.high,
         bars.low,
-        bars.volume,
+        volume_series(bars),
         bars.pct_chg,
     )
     best: Signal | None = None
@@ -2464,7 +2541,7 @@ def _breakout_flat(bars: Bars) -> Signal | None:
     if size < BF_PRIOR_HIGH + BF_MIN_FLAT + 5:
         return None
 
-    close, high, low, volume = bars.close, bars.high, bars.low, bars.volume
+    close, high, low, volume = bars.close, bars.high, bars.low, volume_series(bars)
     today = float(close[-1])
     best: Signal | None = None
 
@@ -2559,7 +2636,7 @@ def _n_shape(bars: Bars) -> Signal | None:
         return None
 
     close, low, open_ = bars.close, bars.low, bars.open
-    volume, pct = bars.volume, bars.pct_chg
+    volume, pct = volume_series(bars), bars.pct_chg
     best: Signal | None = None
 
     for pull_days in range(NS_PULL_DAYS[0], NS_PULL_DAYS[1] + 1):
@@ -2628,7 +2705,7 @@ def _burst_shrink_pullback(bars: Bars) -> Signal | None:
     if size < BURST_SHRINK_LOOKBACK + 2:
         return None
 
-    amount = bars.amount
+    amount = amount_series(bars)
     today = size - 1
     today_amt = float(amount[today])
     if today_amt <= 0:
@@ -2712,7 +2789,7 @@ def _pile_up_shrink(bars: Bars) -> Signal | None:
     if size < PILE_BASE_DAYS + PILE_MIN_DAYS + 1:
         return None
 
-    volume = bars.volume
+    volume = volume_series(bars)
     close = bars.close
     today = size - 1
     today_vol = float(volume[today])
@@ -2799,8 +2876,8 @@ def _pile_up_shrink(bars: Bars) -> Signal | None:
 
 def _wudao_day_geom(bars: Bars, i: int) -> tuple[float, float, float, float]:
     """返回 (vol_ratio, pct, close_pos, upper_shadow)。"""
-    base = _safe_mean(bars.volume[i - 20 : i]) if i >= 20 else 0.0
-    vol = float(bars.volume[i] / base) if base > 0 else 0.0
+    base = _safe_mean(volume_series(bars)[i - 20 : i]) if i >= 20 else 0.0
+    vol = float(volume_series(bars)[i] / base) if base > 0 else 0.0
     pct = float(bars.pct_chg[i])
     high = float(bars.high[i])
     low = float(bars.low[i])
@@ -3391,8 +3468,8 @@ def _wudao_day_volume_ratio(bars: Bars, i: int) -> float:
     """
     if i < 20:
         return 0.0
-    base = _safe_mean(bars.volume[i - 20 : i])
-    return float(bars.volume[i] / base) if base > 0 else 0.0
+    base = _safe_mean(volume_series(bars)[i - 20 : i])
+    return float(volume_series(bars)[i] / base) if base > 0 else 0.0
 
 
 def _wudao_wash2(bars: Bars) -> Signal | None:
@@ -3437,8 +3514,8 @@ def _wudao_wash2(bars: Bars) -> Signal | None:
     wash_low = float(bars.low[w])
     wash_high = float(bars.high[w])
     wash_pct = float(bars.pct_chg[w])
-    start_volume = float(bars.volume[st])
-    wash_volume = float(bars.volume[w])
+    start_volume = float(volume_series(bars)[st])
+    wash_volume = float(volume_series(bars)[w])
     vol_vs = wash_volume / start_volume if start_volume > 0 else 1.0
 
     if wash_low < start_low * 0.995:  # 破启动低
@@ -3524,7 +3601,7 @@ def _pile_wash_phase(bars: Bars) -> tuple[str, dict] | None:
     def mean_vol(start: int, end: int) -> float:
         """look 上 `[start, end]` 闭区间的均量（绝对下标）。"""
         lo, hi = off + start, off + end + 1
-        return float(np.mean(bars.volume[lo:hi])) if hi > lo else 0.0
+        return float(np.mean(volume_series(bars)[lo:hi])) if hi > lo else 0.0
 
     best: tuple | None = None
     for end in range(8, total):
@@ -4145,8 +4222,8 @@ def _ma_volume(bars: Bars) -> Signal | None:
         return None
 
     # 量比分母**含当日**（原式 `rolling(20).mean()` 的口径），别换成 `_volume_ratio`
-    base = _safe_mean(bars.volume[-MA_VOLUME_SLOW:])
-    ratio = float(bars.volume[-1] / base) if base > 0 else 0.0
+    base = _safe_mean(volume_series(bars)[-MA_VOLUME_SLOW:])
+    ratio = float(volume_series(bars)[-1] / base) if base > 0 else 0.0
     if ratio < MA_VOLUME_MIN_MULT:
         return None
 
@@ -4368,12 +4445,12 @@ def _volume_dry_bottom(bars: Bars) -> Signal | None:
     """
     if len(bars) < DRY_BOTTOM_DAYS + 1:
         return None
-    window_vol = bars.volume[-DRY_BOTTOM_DAYS:]
+    window_vol = volume_series(bars)[-DRY_BOTTOM_DAYS:]
     lowest = float(window_vol.min())
     average = _safe_mean(window_vol)
     if lowest <= 0 or average <= 0:
         return None
-    today_vol = float(bars.volume[-1])
+    today_vol = float(volume_series(bars)[-1])
     if today_vol > lowest * DRY_BOTTOM_VOL_MAX:
         return None
     shrink = today_vol / average
@@ -4473,8 +4550,8 @@ def _v_bottom(bars: Bars) -> Signal | None:
     if symmetry > V_BOTTOM_SYMMETRY:
         return None
 
-    left_vol = _safe_mean(bars.volume[peak_index : low_index + 1])
-    right_vol = _safe_mean(bars.volume[low_index + 1 :])
+    left_vol = _safe_mean(volume_series(bars)[peak_index : low_index + 1])
+    right_vol = _safe_mean(volume_series(bars)[low_index + 1 :])
     boost = right_vol / left_vol if left_vol > 0 else 0.0
 
     score = _gate_score(recovered / drop, V_BOTTOM_MIN_REBOUND, 1.0) * 45
@@ -4941,7 +5018,7 @@ def t_buy_state(bars: Bars) -> TBuyState | None:
     open_ = bars.open.astype(float)
     high = bars.high.astype(float)
     low = bars.low.astype(float)
-    volume = bars.volume.astype(float)
+    volume = volume_series(bars).astype(float)
 
     ma3 = _align(_ma_series(close, 3), 3, n)
     ma5 = _align(_ma_series(close, 5), 5, n)
@@ -5058,7 +5135,7 @@ def _t_buy(bars: Bars) -> Signal | None:
     if state is None or not state.points[-1]:
         return None
 
-    volume = bars.volume.astype(float)
+    volume = volume_series(bars).astype(float)
     tier = "双B" if state.double_b[-1] else ("★B" if state.star_b[-1] else "深B")
 
     score = T_BUY_BASE_SCORE + T_BUY_TIER_SCORE[tier]
@@ -5263,7 +5340,7 @@ def _compute_zgb1(bars: Bars) -> dict:
     open_ = bars.open.astype(float)
     high = bars.high.astype(float)
     low = bars.low.astype(float)
-    volume = bars.volume.astype(float)
+    volume = volume_series(bars).astype(float)
     prev_close = _shift(close, 1)  # REF(C,1)
     prev_vol = _shift(volume, 1)  # REF(V,1)
 
@@ -5892,8 +5969,8 @@ def _parking_apron(bars: Bars) -> Signal | None:
     pct = float(bars.pct_chg[s])
     if pct < PARKING_SURGE_PCT:
         return None
-    base = _safe_mean(bars.volume[s - 5 : s])
-    surge_vol = float(bars.volume[s] / base) if base > 0 else 0.0
+    base = _safe_mean(volume_series(bars)[s - 5 : s])
+    surge_vol = float(volume_series(bars)[s] / base) if base > 0 else 0.0
     if surge_vol < PARKING_SURGE_VOL:
         return None
 
@@ -5914,8 +5991,8 @@ def _parking_apron(bars: Bars) -> Signal | None:
 
     flat_low = float(bars.low[s + 1 :].min())
     flat_high = float(bars.high[s + 1 :].max())
-    flat_vol = _safe_mean(bars.volume[s + 1 :])
-    shrink = flat_vol / float(bars.volume[s]) if bars.volume[s] > 0 else 0.0
+    flat_vol = _safe_mean(volume_series(bars)[s + 1 :])
+    shrink = flat_vol / float(volume_series(bars)[s]) if volume_series(bars)[s] > 0 else 0.0
 
     score = 55.0
     score += min((pct - PARKING_SURGE_PCT) / 5.0, 1.0) * 10
@@ -5974,8 +6051,8 @@ def _ma250_pullback(bars: Bars) -> Signal | None:
     depth = 1 - float(bars.low[low_index]) / float(bars.close[peak])
     if depth < MA250_PULLBACK_MIN_DEPTH:
         return None
-    low_volume = float(bars.volume[low_index])
-    shrink = float(bars.volume[peak]) / low_volume if low_volume > 0 else 0.0
+    low_volume = float(volume_series(bars)[low_index])
+    shrink = float(volume_series(bars)[peak]) / low_volume if low_volume > 0 else 0.0
     if shrink < MA250_PULLBACK_MIN_SHRINK:
         return None
 
@@ -6066,11 +6143,11 @@ def _volume_limit_down(bars: Bars) -> Signal | None:
     pct = float(bars.pct_chg[-1])
     if pct > VOL_LIMIT_DOWN_PCT:
         return None
-    amount = float(bars.amount[-1])
+    amount = float(amount_series(bars)[-1])
     if amount < VOL_LIMIT_DOWN_MIN_AMOUNT:
         return None
-    base = _safe_mean(bars.volume[-6:-1])
-    ratio = float(bars.volume[-1] / base) if base > 0 else 0.0
+    base = _safe_mean(volume_series(bars)[-6:-1])
+    ratio = float(volume_series(bars)[-1] / base) if base > 0 else 0.0
     if ratio < VOL_LIMIT_DOWN_VOL_MULT:
         return None
 

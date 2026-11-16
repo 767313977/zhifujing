@@ -56,6 +56,14 @@ from sqlalchemy.orm import Session
 
 from app.models import IndexDaily, RpsDaily, StockDaily, TradeCalendar
 from app.services import limit_rules
+from app.services.trend_engine.pit_guard import (
+    PIT_POLICY_VERSION,
+    EligibilityResult,
+    NotBacktestEligible,
+    ResearchMode,
+    evaluate_backtest_eligibility,
+    require_backtest_eligible,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +159,10 @@ class BacktestResult:
     samples: list[Sample] = field(default_factory=list)
     data_coverage: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    #: M6.7.4 B2：服务级准入结论。库函数默认探索模式，formal_report_allowed=False。
+    research_mode: str = ResearchMode.NON_PIT_EXPLORATORY.value
+    research_eligibility: dict = field(default_factory=dict)
+    formal_report_allowed: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -704,6 +716,94 @@ def _aggregate(samples: list[Sample], horizon: int) -> HorizonStat:
     return stat
 
 
+# ---------------------------------------------------------------------------
+# M6.7.4 B2：服务级研究准入（CLI 不再是唯一保护层）
+# ---------------------------------------------------------------------------
+
+
+def _coerce_eligibility(value: EligibilityResult | dict | None) -> EligibilityResult | None:
+    if value is None:
+        return None
+    if isinstance(value, EligibilityResult):
+        return value
+    if isinstance(value, dict):
+        return EligibilityResult(
+            mode=str(value.get("mode") or ""),
+            status=str(value.get("status") or ""),
+            eligible=bool(value.get("eligible", False)),
+            formal_report_allowed=bool(value.get("formal_report_allowed", False)),
+            reasons=list(value.get("reasons") or []),
+            metrics=dict(value.get("metrics") or {}),
+            policy_version=str(value.get("policy_version") or ""),
+            evaluated_at=str(value.get("evaluated_at") or ""),
+            as_of_date=value.get("as_of_date"),
+            known_at=value.get("known_at"),
+        )
+    raise TypeError("eligibility 必须是 EligibilityResult / dict / None")
+
+
+def resolve_research_eligibility(
+    *,
+    research_mode: ResearchMode | str = ResearchMode.NON_PIT_EXPLORATORY,
+    eligibility: EligibilityResult | dict | None = None,
+    as_of_date: str | None = None,
+    known_at: str | None = None,
+    status_quality: str | None = None,
+    universe_decision=None,
+    total_samples: int = 0,
+) -> EligibilityResult:
+    """核心服务边界：准入永远内部重算，外部 eligibility 只做交叉核验。
+
+    调用方可以传 CLI 生成的 eligibility，但它**不能提高**内部判定：
+    策略版本不一致、已过期、上下文不符或声明冲突 → 直接降级为不可正式出报告。
+    """
+    internal = evaluate_backtest_eligibility(
+        mode=research_mode,
+        as_of_date=as_of_date,
+        known_at=known_at,
+        status_quality=status_quality,
+        universe_decision=universe_decision,
+        total_samples=total_samples,
+    )
+    supplied = _coerce_eligibility(eligibility)
+    if supplied is None:
+        return internal
+
+    conflicts: list[str] = []
+    if supplied.policy_version != internal.policy_version:
+        conflicts.append("ELIGIBILITY_POLICY_MISMATCH")
+    if supplied.policy_version != PIT_POLICY_VERSION:
+        conflicts.append("ELIGIBILITY_POLICY_UNKNOWN")
+    if supplied.is_stale():
+        conflicts.append("ELIGIBILITY_STALE")
+    if supplied.eligible != internal.eligible:
+        conflicts.append("ELIGIBILITY_CLAIM_CONFLICT")
+    if supplied.as_of_date != internal.as_of_date or supplied.known_at != internal.known_at:
+        conflicts.append("ELIGIBILITY_CONTEXT_MISMATCH")
+    if not conflicts:
+        return internal
+    return EligibilityResult(
+        mode=internal.mode,
+        status=internal.status,
+        eligible=False,
+        formal_report_allowed=False,
+        reasons=[*internal.reasons, *conflicts],
+        metrics=internal.metrics,
+        policy_version=internal.policy_version,
+        evaluated_at=internal.evaluated_at,
+        as_of_date=internal.as_of_date,
+        known_at=internal.known_at,
+    )
+
+
+def require_formal_backtest(result: BacktestResult) -> None:
+    """正式报告入口：未通过服务级准入的结果不得用于正式产物。"""
+    if not result.formal_report_allowed:
+        raise NotBacktestEligible(
+            "；".join(result.research_eligibility.get("reasons") or ["FORMAL_REPORT_NOT_ALLOWED"])
+        )
+
+
 def run_signals(
     session: Session,
     signals: list[Signal],
@@ -720,6 +820,12 @@ def run_signals(
     new_listing_days: int = 5,
     matrix: BarMatrix | None = None,
     benchmark: Benchmark | None = None,
+    research_mode: ResearchMode | str = ResearchMode.NON_PIT_EXPLORATORY,
+    eligibility: EligibilityResult | dict | None = None,
+    as_of_date: str | None = None,
+    known_at: str | None = None,
+    status_quality: str | None = None,
+    universe_decision=None,
 ) -> BacktestResult:
     """对一组信号做成交模拟与统计。
 
@@ -729,34 +835,50 @@ def run_signals(
 
     `matrix` / `benchmark` 可传入已加载的实例，供参数敏感性等多组回测复用，
     避免重复读库；调用方必须保证矩阵覆盖信号区间。
+
+    M6.7.4：本函数是正式研究结果的**唯一出口**。准入在读取行情前完成；
+    `STRICT_PIT` 不合格直接抛 `NotBacktestEligible`，其余模式结果
+    `formal_report_allowed=False`，不得写入正式报告。
     """
-    if entry_mode not in ("next_open", "close"):
-        raise ValueError("entry_mode 只能是 next_open / close")
-    if not signals:
+    resolved = resolve_research_eligibility(
+        research_mode=research_mode,
+        eligibility=eligibility,
+        as_of_date=as_of_date,
+        known_at=known_at,
+        status_quality=status_quality,
+        universe_decision=universe_decision,
+        total_samples=len(signals),
+    )
+    try:
+        is_strict = ResearchMode(research_mode) is ResearchMode.STRICT_PIT
+    except ValueError:
+        is_strict = False
+    if is_strict:
+        require_backtest_eligible(resolved)
+
+    def _base(**kwargs) -> BacktestResult:
         return BacktestResult(
             strategy=strategy,
             params=params or {},
-            start=None,
-            end=None,
             entry_mode=entry_mode,
             cost_bps=cost_bps,
-            warnings=["没有信号"],
+            research_mode=resolved.mode,
+            research_eligibility=resolved.as_dict(),
+            formal_report_allowed=resolved.formal_report_allowed,
+            **kwargs,
         )
+
+    if entry_mode not in ("next_open", "close"):
+        raise ValueError("entry_mode 只能是 next_open / close")
+    if not signals:
+        return _base(start=None, end=None, warnings=["没有信号"])
     start = min(s.signal_date for s in signals)
     data_end = session.scalar(select(func.max(StockDaily.trade_date)))
     end = data_end or start
     if matrix is None:
         matrix = load_matrix(session, start, end, codes=use_universe)
     if not matrix.calendar:
-        return BacktestResult(
-            strategy=strategy,
-            params=params or {},
-            start=start,
-            end=end,
-            entry_mode=entry_mode,
-            cost_bps=cost_bps,
-            warnings=["行情矩阵为空"],
-        )
+        return _base(start=start, end=end, warnings=["行情矩阵为空"])
     if benchmark is None:
         benchmark = Benchmark(session, matrix, benchmark_mode)
     all_samples: list[Sample] = []
@@ -790,13 +912,11 @@ def run_signals(
         warnings.append("基准只使用 use_universe 指定的股票池，不是全市场")
     if entry_mode == "close":
         warnings.append("entry=close 是理论口径；基准仍按次日开盘口径，两者不可直接比较")
-    return BacktestResult(
-        strategy=strategy,
-        params=params or {},
+    if not resolved.formal_report_allowed:
+        warnings.append("研究准入未通过：formal_report_allowed=False，只能作为探索结论")
+    return _base(
         start=start,
         end=end,
-        entry_mode=entry_mode,
-        cost_bps=cost_bps,
         horizons=horizons_out,
         samples=all_samples,
         data_coverage={

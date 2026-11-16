@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.models import RpsDaily, SectorDaily, SectorMember, StockBasic, StockDaily, StockUniverse, TradeCalendar
 from app.services import data_revision, limit_rules, rps as rps_calc, trend
-from app.services.patterns import build_return_chain_bars, usable_bar
+from app.services.patterns import amount_series, build_return_chain_bars, usable_bar
 from app.services.trend_engine import indicators as te_indicators
 from app.services.trend_engine.cache_identity import synthetic_key_parts
 from app.services.trend_engine.price_series import ensure_series_domain
@@ -367,10 +367,13 @@ def _trend_days(bars) -> int:
 
 
 def _amount_ratio(bars, window: int = 20) -> float | None:
-    amount = bars.amount
+    amount = amount_series(bars)
     if len(amount) < window + 1:
         return None
-    base = float(np.nanmean(amount[-window - 1 : -1]))
+    window_values = amount[-window - 1 :]
+    if not np.all(np.isfinite(window_values)):
+        return None
+    base = float(np.mean(window_values[:-1]))
     return round(float(amount[-1] / base), 2) if base > 0 else None
 
 

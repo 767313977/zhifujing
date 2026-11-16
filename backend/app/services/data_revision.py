@@ -153,6 +153,22 @@ def status(session: Session) -> CacheState:
         rows = connection.execute(
             text("SELECT domain, revision FROM data_revision ORDER BY domain")
         ).all()
+        seen = {row[0]: row[1] for row in rows}
+        expected_domains = {
+            domain
+            for domain, tables_for_domain in DOMAINS.items()
+            if any(table in tables for table in tables_for_domain)
+        }
+        missing_rows = sorted(expected_domains - set(seen))
+        if missing_rows:
+            return CacheState("unverifiable", f"revision 行缺失：{'、'.join(missing_rows[:6])}")
+        corrupted = sorted(
+            domain
+            for domain, revision in seen.items()
+            if not isinstance(revision, int) or revision < 0
+        )
+        if corrupted:
+            return CacheState("unverifiable", f"revision 行损坏：{'、'.join(corrupted[:6])}")
         identity = _file_identity(session)
         if identity is None:
             return CacheState("unverifiable", "无法确定数据库文件身份")

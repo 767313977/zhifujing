@@ -57,6 +57,8 @@ class _Cols:
             amount=np.asarray(self.close, dtype=float) * np.asarray(self.volume, dtype=float),
             pct_chg=np.asarray(self.pct, dtype=float),
             code=code,
+            volume_missing=np.zeros(n, dtype=bool),
+            amount_missing=np.zeros(n, dtype=bool),
         )
 
 

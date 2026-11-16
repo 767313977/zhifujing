@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trend-engine/provider-contract/v1",
+  "title": "PIT / Universe Provider Contract",
+  "type": "object",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": ["purpose", "dataset", "storage"],
+      "properties": {
+        "purpose": {"type": "string", "minLength": 1},
+        "dataset": {"type": "string", "minLength": 1},
+        "storage": {"type": "string", "minLength": 1},
+        "security_id": {"type": ["string", "null"]},
+        "as_of_date": {"type": ["string", "null"], "format": "date"},
+        "known_at": {"type": ["string", "null"], "format": "date-time"}
+      }
+    },
+    "authorization": {
+      "type": "object",
+      "required": ["allowed_purposes", "allowed_datasets", "allowed_storage", "request_budget"],
+      "properties": {
+        "allowed_purposes": {"type": "array", "items": {"type": "string"}},
+        "allowed_datasets": {"type": "array", "items": {"type": "string"}},
+        "allowed_storage": {"type": "array", "items": {"type": "string"}},
+        "request_budget": {"type": "integer", "minimum": 0}
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["dataset", "earliest", "latest"],
+      "properties": {
+        "dataset": {"type": "string"},
+        "earliest": {"type": "string", "format": "date"},
+        "latest": {"type": "string", "format": "date"}
+      }
+    },
+    "security_status": {
+      "type": "object",
+      "required": [
+        "security_id",
+        "status_type",
+        "effective_from",
+        "known_at",
+        "source_id",
+        "source_record_id",
+        "revision"
+      ],
+      "properties": {
+        "security_id": {"type": "string", "minLength": 1},
+        "status_type": {"enum": ["ST", "DELISTED", "DELISTING_ARRANGEMENT", "SUSPENDED", "NORMAL"]},
+        "effective_from": {"type": "string", "format": "date"},
+        "effective_to": {"type": ["string", "null"], "format": "date"},
+        "announced_at": {"type": ["string", "null"], "format": "date-time"},
+        "known_at": {"type": "string", "format": "date-time"},
+        "ingested_at": {"type": ["string", "null"], "format": "date-time"},
+        "source_id": {"type": "string", "minLength": 1},
+        "source_record_id": {"type": "string", "minLength": 1},
+        "revision": {"type": "integer", "minimum": 1},
+        "supersedes": {"type": ["string", "null"]},
+        "quality_status": {"type": "string"}
+      }
+    },
+    "universe_record": {
+      "type": "object",
+      "required": [
+        "security_id",
+        "universe_type",
+        "state",
+        "effective_from",
+        "known_at",
+        "source_id",
+        "evidence_id",
+        "revision"
+      ],
+      "properties": {
+        "security_id": {"type": "string", "minLength": 1},
+        "universe_type": {"enum": ["INDEX", "SECTOR", "CUSTOM"]},
+        "state": {"enum": ["INCLUDED", "EXCLUDED", "UNKNOWN"]},
+        "effective_from": {"type": "string", "format": "date"},
+        "effective_to": {"type": ["string", "null"], "format": "date"},
+        "known_at": {"type": "string", "format": "date-time"},
+        "source_id": {"type": "string", "minLength": 1},
+        "evidence_id": {"type": "string", "minLength": 1},
+        "revision": {"type": "integer", "minimum": 1},
+        "coverage_status": {"enum": ["IN_COVERAGE", "OUTSIDE_COVERAGE", "NO_COVERAGE_DATA"]}
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "required": ["provider", "network", "fixture", "datasets"],
+      "properties": {
+        "provider": {"type": "string"},
+        "network": {"const": false},
+        "fixture": {"type": "boolean"},
+        "datasets": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  },
+  "oneOf": [
+    {"$ref": "#/$defs/request"},
+    {"$ref": "#/$defs/authorization"},
+    {"$ref": "#/$defs/coverage"},
+    {"$ref": "#/$defs/security_status"},
+    {"$ref": "#/$defs/universe_record"},
+    {"$ref": "#/$defs/capabilities"}
+  ]
+}

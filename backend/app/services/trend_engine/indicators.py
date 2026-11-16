@@ -224,6 +224,8 @@ def volume_ratio(volume, window: int = 5) -> float | None:
     base = series[-window - 1 : -1]
     if not np.all(np.isfinite(base)):
         return None
+    if not np.isfinite(series[-1]):
+        return None
     mean = float(np.mean(base))
     if mean <= 0:
         return None

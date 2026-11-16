@@ -1,0 +1,32 @@
+file,route,function,historical_param,classification,research_guard,artifact_output,evidence
+admin.py,/kline/recent,kline_recent,trade_date,DISPLAY_HISTORICAL,none,none,运维页 K 线回看；只读 research DB
+admin.py,/patterns/scan,patterns_scan,trade_date,DISPLAY_HISTORICAL,none,none,运维页扫描结果查看
+anomaly_map.py,/anomaly-map/industry,industry_stocks,day,DISPLAY_HISTORICAL,none,none,异动地图展示
+auction.py,/auction,auction_list,trade_date,DISPLAY_HISTORICAL,none,none,竞价列表展示
+auction.py,/auction/anomaly,auction_anomaly_view,trade_date,DISPLAY_HISTORICAL,none,none,竞价异动展示
+auction.py,/auction/boards,auction_boards,trade_date,DISPLAY_HISTORICAL,none,none,竞价板块展示
+cb.py,/screen,screen,trade_date,DISPLAY_HISTORICAL,none,none,可转债筛选展示
+cb.py,/radar,radar,trade_date,DISPLAY_HISTORICAL,none,none,可转债雷达展示
+cb.py,/{bond_code},detail,trade_date,DISPLAY_HISTORICAL,none,none,单券快照展示
+etf.py,/screen,screen,trade_date,DISPLAY_HISTORICAL,none,none,ETF 筛选展示
+etf.py,/categories,categories,trade_date,DISPLAY_HISTORICAL,none,none,ETF 分类展示
+etf.py,/{code},detail,trade_date,DISPLAY_HISTORICAL,none,none,ETF 单券展示
+limit.py,/lhb,lhb_list,trade_date,DISPLAY_HISTORICAL,none,none,龙虎榜展示
+patterns.py,/preview,preview,trade_date,DISPLAY_HISTORICAL,none,none,形态命中数预览
+patterns.py,/hits,hits,trade_date,DISPLAY_HISTORICAL,none,none,形态命中列表（当前库历史行）
+patterns.py,/track/detail,track_detail,trade_date,DISPLAY_HISTORICAL,none,none,形态跟踪明细
+patterns.py,/summary,summary,trade_date,DISPLAY_HISTORICAL,none,none,形态汇总展示
+plans.py,,list_plans,plan_date,DISPLAY_HISTORICAL,none,none,交易计划日期筛选（用户数据）
+pools.py,/rps,rps,trade_date,DISPLAY_HISTORICAL,none,none,RPS 池展示
+pools.py,/first-board,first_board,trade_date,DISPLAY_HISTORICAL,none,none,首板池展示
+pools.py,/sector-rps,sector_rps,trade_date,DISPLAY_HISTORICAL,none,none,板块 RPS 展示
+pools.py,/sector-rps/members,sector_rps_members,trade_date,DISPLAY_HISTORICAL,none,none,板块成员展示
+pools.py,/sector-stock,sector_stock,trade_date,DISPLAY_HISTORICAL,none,none,板块个股展示
+premarket.py,/summary,summary,trade_date,DISPLAY_HISTORICAL,none,none,盘前摘要展示
+research.py,/workbench,workbench,date,DISPLAY_HISTORICAL,none,none,研究工作台展示
+research.py,/trend,trend,trade_date,DISPLAY_HISTORICAL,none,none,趋势展示
+research.py,/low-start,low_start,trade_date,DISPLAY_HISTORICAL,none,none,低位启动展示
+research.py,/sector-state,sector_state,trade_date,DISPLAY_HISTORICAL,none,none,板块状态展示
+sector.py,/theme-search,theme_search,as_of,DISPLAY_HISTORICAL,none,none,主题搜索；as_of 只向过去解析
+stock.py,/{code}/research-context,stock_research_context_view,as_of,DISPLAY_HISTORICAL,none,none,个股研究上下文；cutoff 约束
+themes.py,/board,board,trade_date,DISPLAY_HISTORICAL,none,none,题材板展示

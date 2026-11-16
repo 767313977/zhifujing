@@ -1,0 +1,18 @@
+status,source,service_return,cli_exit,job_result,api_internal,log,report_json,csv_export,retry_behavior,category
+PASS,pit_guard / coverage,direct,0,success,200 / 展示,info,formal allowed,写,不重试,OK
+PARTIAL,coverage / pricing,带 status,2,partial,展示,warning,formal=false,写并标注,可补证据后重跑,NON_RETRYABLE_DATA_GAP
+PIT_UNVERIFIED,pit_guard,eligible=false,2,blocked,不进入正式,warning,formal=false,写并标注,需补历史状态源,NON_RETRYABLE_DATA_GAP
+NOT_BACKTEST_ELIGIBLE,pit_guard,raise/eligible=false,2,blocked,不进入正式,error,formal=false,写并标注,需修 universe,NON_RETRYABLE_DATA_GAP
+OUTSIDE_COVERAGE,coverage,status,2,skip,展示空态,warning,formal=false,写并标注,调整日期/补数据,NON_RETRYABLE_DATA_GAP
+NO_COVERAGE_DATA,coverage,status,2,skip,展示空态,error,formal=false,写并标注,先采集,NON_RETRYABLE_DATA_GAP
+PRICE_DOMAIN_UNKNOWN,pricing/price_series,raise,2,blocked,展示口径未知,error,formal=false,写并标注,补元数据,NON_RETRYABLE_DATA_GAP
+PRICE_DOMAIN_UNAVAILABLE,pricing,raise,2,blocked,展示不可用,error,formal=false,写并标注,接入核验因子,NON_RETRYABLE_DATA_GAP
+CACHE_IDENTITY_INCOMPLETE,cache_identity,no-cache,5,degraded,200 但无缓存,warning,formal=false,不缓存,修复身份提供者,RETRYABLE_TRANSIENT
+DATA_REVISION_UNKNOWN,data_revision,no-cache,5,degraded,200 但无缓存,warning,formal=false,不缓存,安装/修复 revision,RETRYABLE_TRANSIENT
+VOLUME_MISSING,patterns,quantity invalid,5,degraded,展示缺失,info,formal=false,写 None,补采集,RETRYABLE_TRANSIENT
+AMOUNT_MISSING,patterns,quantity invalid,5,degraded,展示缺失,info,formal=false,写 None,补采集,RETRYABLE_TRANSIENT
+DATA_QUALITY_INVALID,patterns/pricing,raise,3,failed,500/空态,error,formal=false,不写,回溯数据源,DATA_INTEGRITY_FAILURE
+EXPLORATORY_ONLY,pit_guard,formal=false,2,success(exploratory),展示,info,formal=false,写并标注,不重试,NON_RETRYABLE_DATA_GAP
+CURRENT_SNAPSHOT_ONLY,pit_guard,eligible=false,2,success(display),展示,info,formal=false,写并标注,不重试,NON_RETRYABLE_DATA_GAP
+AUTHORIZATION_REQUIRED,provider,raise,4,blocked,403,error,不写,不写,等待授权,AUTHORIZATION_REQUIRED
+PARAMETER_ERROR,api/service,raise,6,failed,400,error,不写,不写,修参数,PARAMETER_ERROR

@@ -246,7 +246,11 @@ def build_series(matrix: rb.BarMatrix, window: int) -> dict[str, CodeSeries]:
 
 
 def slice_bars(bars, index: int):
-    """取 [0, index] 的切片（视图），供模型按历史日判定。"""
+    """取 [0, index] 的切片（视图），供模型按历史日判定。
+
+    M6.7.4：必须保留价格域元数据与量额掩码；否则切片后量价指标会被当成
+    「掩码缺失」而全局不可用（fail closed 会误伤正常样本）。
+    """
     return type(bars)(
         dates=bars.dates[: index + 1],
         open=bars.open[: index + 1],
@@ -257,6 +261,10 @@ def slice_bars(bars, index: int):
         amount=bars.amount[: index + 1],
         pct_chg=bars.pct_chg[: index + 1],
         code=bars.code,
+        price_domain=bars.price_domain,
+        price_metadata=bars.price_metadata,
+        volume_missing=None if bars.volume_missing is None else bars.volume_missing[: index + 1],
+        amount_missing=None if bars.amount_missing is None else bars.amount_missing[: index + 1],
     )
 
 

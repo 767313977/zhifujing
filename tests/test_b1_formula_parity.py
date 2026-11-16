@@ -124,6 +124,9 @@ def _bars_from_ohlcv(
         amount=close * volume,
         pct_chg=np.concatenate([[0.0], (close[1:] / close[:-1] - 1) * 100]),
         code=code,
+        # M6.7.4：量额访问器要求显式掩码；本 fixture 数据完整。
+        volume_missing=np.zeros(n, dtype=bool),
+        amount_missing=np.zeros(n, dtype=bool),
     )
 
 

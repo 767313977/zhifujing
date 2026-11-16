@@ -72,6 +72,9 @@ def _bars(
         amount=np.asarray(amounts),
         pct_chg=np.asarray(pct),
         code="300001",
+        # M6.7.4：量额访问器要求显式掩码；本 fixture 数据完整。
+        volume_missing=np.zeros(len(dates), dtype=bool),
+        amount_missing=np.zeros(len(dates), dtype=bool),
     )
     return bars, dates
 

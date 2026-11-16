@@ -53,6 +53,8 @@ def test_shrink_limit_up_ignores_mainboard_10pct_on_chinext():
             amount=np.array([10000.0] * size),
             pct_chg=np.array([0.0] * (size - 1) + [10.0]),
             code=code,
+            volume_missing=np.zeros(size, dtype=bool),
+            amount_missing=np.zeros(size, dtype=bool),
         )
 
     assert patterns._shrink_limit_up(bars_for("600000")) is not None
@@ -186,6 +188,8 @@ def _wash_bars() -> patterns.Bars:
         amount=np.full(size, 1e7),
         pct_chg=pct,
         code="600000",
+        volume_missing=np.zeros(size, dtype=bool),
+        amount_missing=np.zeros(size, dtype=bool),
     )
 
 

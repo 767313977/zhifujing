@@ -1,0 +1,13 @@
+risk_id,severity,area,description,evidence,status,resolution
+R-01,P0,research_backtest,库函数 run_signals 无服务级准入，12 个脚本可直接调用,services/research_backtest.py run_signals,FIXED,B2 resolve_research_eligibility + strict 阻断
+R-02,P0,volume_amount,42 处直接读 bars.volume/amount（0 占位），mask 被忽略,patterns.py 1542-6141,FIXED,B6 accessor + NaN fail closed
+R-03,P0,eligibility,外部 eligibility 可伪造/过期且无法被服务层识别,pit_guard.EligibilityResult,MITIGATED,新增 policy_version/evaluated_at/is_stale + 服务内重算
+R-04,P1,api_boundary,31 个 API 端点接受历史日期，却被标为 N/A_CURRENT_ONLY,api/*.py alias=date/as_of,RECLASSIFIED,改为 DISPLAY_HISTORICAL 并固化矩阵
+R-05,P1,artifact_lineage,正式产物无 manifest，formal_report_allowed 随导出丢失,backtest 报告脚本,FIXED,B3 artifact_manifest + 写盘门禁
+R-06,P1,price_factory,PriceBar/SignalBar 未构造且无证据门槛,pricing.py / price_series.py,FIXED(接口),B7 adjustment_evidence（仍未接入真实因子）
+R-07,P1,data_revision,仅 10 项实验，缺并发/崩溃/恢复/损坏,FIXED,B8 18 项故障注入 + status fail closed
+R-08,P1,quality_status,无统一故障分类/退出码，异常易被当成功,status_codes.py,FIXED,B11 分类 + exit_code_for + diagnostic_summary
+R-09,P2,cache_audit,报告文本 16/19 N/A/常量与 CSV 15/20 不一致,03-cache-42-sites-re-audit.csv,RECORDED,B5 以 15/20/6/1 为准
+R-10,P2,cache_audit,8 个缓存条目符号名与代码不一致,RECORDED,B5 final audit CSV 记录真实符号
+R-11,P2,cache_audit,体检缓存无 data_revision（TTL 600s）,api/stock.py _trap_key,ACCEPTED,仅展示/诊断；专项测试禁止研究使用
+R-12,P2,provider,无供应商无关协议与 FakeProvider 隔离,provider_protocol.py,FIXED(协议),B9 协议 + 预算/授权/fixture 拒绝正式 PASS
