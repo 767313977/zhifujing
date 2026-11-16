@@ -117,7 +117,7 @@ def test_install_is_idempotent_same_uuid(tmp_path):
             "INSERT INTO trade_calendar(trade_date) VALUES ('2026-01-05')"
         )
         connection.exec_driver_sql(
-            "INSERT INTO data_revision(domain, revision) VALUES ('stock_daily', 7)"
+            "UPDATE data_revision SET revision = 7 WHERE domain = 'stock_daily'"
         )
         session.commit()
     engine.dispose()

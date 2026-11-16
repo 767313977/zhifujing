@@ -64,6 +64,11 @@ from app.services.trend_engine import (  # noqa: E402
     scoring,
     sector_strength,
 )
+from app.services.trend_engine.pit_guard import (  # noqa: E402
+    ResearchMode,
+    evaluate_backtest_eligibility,
+    require_backtest_eligible,
+)
 
 logger = logging.getLogger("trend-backtest")
 
@@ -194,12 +199,14 @@ def build_series(matrix: rb.BarMatrix, window: int) -> dict[str, CodeSeries]:
             & np.isfinite(matrix.close[:, j])
             & np.isfinite(matrix.amount[:, j])
             & np.isfinite(matrix.volume[:, j])
+            & np.isfinite(matrix.pct[:, j])
         )
         positions = np.nonzero(mask)[0]
         if positions.size < 130:
             continue
         dates = [calendar[pos] for pos in positions]
-        pct = np.nan_to_num(matrix.pct[positions, j], nan=0.0)
+        # M6.7.3：pct 缺失不得 nan_to_num 成 0（会伪造零收益）；上面已在掩码里剔除
+        pct = matrix.pct[positions, j]
         try:
             bars = build_bars_from_arrays(
                 dates=dates,
@@ -784,6 +791,14 @@ def main() -> int:
     parser.add_argument("--models", default="A,B")
     parser.add_argument("--collect-sector", action="store_true")
     parser.add_argument(
+        "--research-mode",
+        default="non_pit_exploratory",
+        choices=("strict_pit", "current_snapshot", "non_pit_exploratory"),
+        help="研究准入模式：strict_pit 需要历史状态源；current_snapshot 不得用于历史回测",
+    )
+    parser.add_argument("--as-of", default="", help="strict_pit 的样本截止日（YYYY-MM-DD）")
+    parser.add_argument("--known-at", default="", help="strict_pit 的信息可得时间（YYYY-MM-DD）")
+    parser.add_argument(
         "--render-only",
         action="store_true",
         help="不重跑回测，只从 m6_summary.json 重新生成 Markdown 报告",
@@ -800,6 +815,22 @@ def main() -> int:
         _write_markdown(report_dir / "m6_report.md", report)
         print(f"报告已重新生成：{report_dir / 'm6_report.md'}")
         return 0
+
+    # M6.7.3（B2）：统一研究准入守卫。无历史状态源时 strict_pit 必须阻断。
+    mode_map = {
+        "strict_pit": ResearchMode.STRICT_PIT,
+        "current_snapshot": ResearchMode.CURRENT_SNAPSHOT_ONLY,
+        "non_pit_exploratory": ResearchMode.NON_PIT_EXPLORATORY,
+    }
+    eligibility = evaluate_backtest_eligibility(
+        mode=mode_map[args.research_mode],
+        as_of_date=args.as_of or (args.end.isoformat() if args.end else None),
+        known_at=args.known_at or None,
+        status_quality=None,
+    )
+    if args.research_mode == "strict_pit":
+        require_backtest_eligible(eligibility)
+    logger.info("研究准入：%s", eligibility.as_dict())
 
     db_path = Path(args.db).resolve()
     if not db_path.exists():
@@ -1080,6 +1111,9 @@ def main() -> int:
     _write(report_dir / "m6_data_quality.json", quality)
 
     report["data_quality"] = quality
+    # M6.7.3：正式报告必须携带准入结论；探索模式明确 formal_report_allowed=False
+    report["research_eligibility"] = eligibility.as_dict()
+    _write(report_dir / "m6_research_eligibility.json", eligibility.as_dict())
     _write(report_dir / "m6_summary.json", report)
     _write_markdown(report_dir / "m6_report.md", report)
     print(f"报告已写入 {report_dir}")

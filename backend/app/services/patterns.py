@@ -1049,9 +1049,23 @@ class Bars:
     price_domain: str = "SYNTHETIC_RETURN_CHAIN"
     #: 价格域元数据（因子来源/版本/方向/基准日等）。合成链一律为空。
     price_metadata: dict | None = None
+    #: M6.7.3：成交量/成交额缺失掩码（True = 该行缺失，数值按 0 存放仅为兼容计算）。
+    #: None 表示旧构造器未提供掩码（未知），不得据此推断"全部存在"。
+    volume_missing: np.ndarray | None = None
+    amount_missing: np.ndarray | None = None
 
     def __len__(self) -> int:
         return int(self.close.size)
+
+
+def has_missing_volume(bars: Bars) -> bool:
+    """序列中是否存在缺失成交量（None/未采集）。"""
+    return bool(bars.volume_missing is not None and bars.volume_missing.any())
+
+
+def has_missing_amount(bars: Bars) -> bool:
+    """序列中是否存在缺失成交额。"""
+    return bool(bars.amount_missing is not None and bars.amount_missing.any())
 
 
 @dataclass(slots=True)
@@ -1171,6 +1185,17 @@ def build_return_chain_bars(records: list[dict], code: str = "") -> Bars:
         ]
         if non_finite:
             raise MissingBarValue(f"第 {index} 行含非有限值 {non_finite}：{code or record.get('date')}")
+        # M6.7.3：量额可以缺失（None），但不得是 NaN/inf/负数
+        for name in ("volume", "amount"):
+            value = record.get(name)
+            if value is None:
+                continue
+            try:
+                numeric = float(value)
+            except (TypeError, ValueError) as exc:
+                raise MissingBarValue(f"第 {index} 行 {name} 非法：{value!r}") from exc
+            if not math.isfinite(numeric) or numeric < 0:
+                raise MissingBarValue(f"第 {index} 行 {name} 非法：{value!r}")
 
     return build_bars_from_arrays(
         dates=[r["date"] for r in records],
@@ -1178,9 +1203,9 @@ def build_return_chain_bars(records: list[dict], code: str = "") -> Bars:
         high=[float(r["high"]) for r in records],
         low=[float(r["low"]) for r in records],
         close=[float(r["close"]) for r in records],
-        # 成交量/成交额缺失仍按 0 处理（展示口径，不参与收益复利）；见 07 报告
-        volume=[float(r["volume"] if r.get("volume") is not None else 0.0) for r in records],
-        amount=[float(r["amount"] if r.get("amount") is not None else 0.0) for r in records],
+        # M6.7.3：None 原样传入，由 build_bars_from_arrays 记录缺失掩码；数值按 0 存放仅为兼容
+        volume=[r.get("volume") for r in records],
+        amount=[r.get("amount") for r in records],
         pct_chg=[float(r["pct_chg"]) for r in records],
         code=code,
     )
@@ -1200,6 +1225,23 @@ def build_bars(records: list[dict], code: str = "") -> Bars:
     return build_return_chain_bars(records, code)
 
 
+def _optional_volume_array(values) -> tuple[np.ndarray, np.ndarray]:
+    """量/额数组：None/非有限/负数视为缺失 → 0 存放，并返回缺失掩码（True=缺失）。"""
+    items = list(values)
+    mask = np.zeros(len(items), dtype=bool)
+    numeric = np.zeros(len(items), dtype=float)
+    for index, item in enumerate(items):
+        if item is None:
+            mask[index] = True
+            continue
+        value = float(item)
+        if not math.isfinite(value) or value < 0:
+            mask[index] = True
+            continue
+        numeric[index] = value
+    return numeric, mask
+
+
 def build_bars_from_arrays(
     dates: list,
     open_: list | np.ndarray,
@@ -1210,6 +1252,8 @@ def build_bars_from_arrays(
     amount: list | np.ndarray,
     pct_chg: list | np.ndarray,
     code: str = "",
+    volume_missing: list | np.ndarray | None = None,
+    amount_missing: list | np.ndarray | None = None,
 ) -> "Bars":
     """与 `build_bars` 完全同一套复权逻辑，只是输入已经是分列数组。
 
@@ -1239,14 +1283,23 @@ def build_bars_from_arrays(
     # 成交量按同一比例**反向**缩放（见 docstring）。ratio 为 0 是病态数据，退回 1 别除爆
     volume_ratio = np.where(ratio != 0, ratio, 1.0)
 
+    volume_arr, inferred_volume_missing = _optional_volume_array(volume)
+    amount_arr, inferred_amount_missing = _optional_volume_array(amount)
+    volume_mask = (
+        np.asarray(volume_missing, dtype=bool) if volume_missing is not None else inferred_volume_missing
+    )
+    amount_mask = (
+        np.asarray(amount_missing, dtype=bool) if amount_missing is not None else inferred_amount_missing
+    )
+
     return Bars(
         dates=list(dates),
         open=np.asarray(open_, dtype=float) * ratio,
         high=np.asarray(high, dtype=float) * ratio,
         low=np.asarray(low, dtype=float) * ratio,
         close=net,
-        volume=np.asarray(volume, dtype=float) / volume_ratio,
-        amount=np.asarray(amount, dtype=float),
+        volume=volume_arr / volume_ratio,
+        amount=amount_arr,
         pct_chg=pct,
         code=code,
         price_domain="SYNTHETIC_RETURN_CHAIN",
@@ -1259,6 +1312,8 @@ def build_bars_from_arrays(
             "quality_status": "PARTIAL",
             "note": "由不复权 OHLC + pct_chg 复利合成，非正式前复权",
         },
+        volume_missing=volume_mask,
+        amount_missing=amount_mask,
     )
 
 

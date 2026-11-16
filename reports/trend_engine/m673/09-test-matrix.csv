@@ -1,0 +1,9 @@
+suite,command,scope,exit_code,passed,failed,skipped,duration,notes
+T-01,M6.7.3 定向,pytest -k m673,0,62,0,0,3.09s,7 个测试文件
+T-02,M6.7.1+7.2 回归,pytest -k "m672 or m671",0,110,0,0,2.60s,16 个文件
+T-03,M6.1-M6.7 契约,pytest tests/test_trend_m6*.py,0,179,0,0,5.67s,19 个文件
+T-04,Trend Engine 选择,-k "pattern or trend or pool or trade or phase or rps or sector or build_bars",0,650,0,0,65.59s,1544 deselected
+T-05,后端全量,pytest -q -p no:cacheprovider,0,2190,0,4,453.40s,50 warnings
+T-06,Ruff,ruff check backend/app tests scripts,0,-,-,-,-,All checks passed
+T-07,git diff --check,git diff --check,0,-,-,-,-,无 whitespace 错误
+T-08,mypy,mypy,NOT_RUN,-,-,-,-,未安装

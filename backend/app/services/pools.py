@@ -467,6 +467,10 @@ def _slice_bars(bars: Bars, day: date, floor: date) -> Bars | None:
         amount=bars.amount[start:high],
         pct_chg=bars.pct_chg[start:high],
         code=bars.code,
+        price_domain=bars.price_domain,
+        price_metadata=bars.price_metadata,
+        volume_missing=None if bars.volume_missing is None else bars.volume_missing[start:high],
+        amount_missing=None if bars.amount_missing is None else bars.amount_missing[start:high],
     )
 
 

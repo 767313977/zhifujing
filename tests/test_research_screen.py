@@ -326,7 +326,11 @@ def test_meta_shows_cache_details_to_admin(tmp_path):
         payload = research_api.meta(user=SimpleNamespace(is_admin=True), db=session)
     assert payload["cache"]["state"] == "ready"
     assert isinstance(payload["cache"]["identity"], str)
-    assert payload["cache"]["revisions"] == {}
+    # M6.7.3：install 会为已安装域补种 revision=0，因此 revisions 是各域零值而非空字典
+    revisions = payload["cache"]["revisions"]
+    assert revisions
+    assert set(revisions) <= set(data_revision.DOMAINS)
+    assert all(value == 0 for value in revisions.values())
     assert set(payload["cache"]["stats"]) == {"hits", "computes", "cache_disabled", "busy"}
 
 

@@ -196,6 +196,10 @@ def install(session: Session) -> str:
         for table in tables:
             if table not in existing:
                 continue
+            connection.execute(
+                text("INSERT OR IGNORE INTO data_revision(domain, revision) VALUES (:d, 0)"),
+                {"d": domain},
+            )
             for statement in _trigger_sql(table, domain):
                 connection.execute(text(statement))
     session.commit()

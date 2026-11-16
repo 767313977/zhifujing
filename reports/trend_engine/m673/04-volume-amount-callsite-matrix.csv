@@ -1,0 +1,15 @@
+callsite_id,file,line,field,consumer_kind,required,missing_behavior,status,test
+VA-01,backend/app/services/patterns.py,1163,volume/amount,构造器,no（价格必需）,None→掩码；NaN/inf/负→拒绝,已修复,test_m673_volume_amount_semantics
+VA-02,backend/app/services/patterns.py,1228,volume/amount,数组构造器,no,缺失掩码,已修复,test_m673_volume_amount_semantics
+VA-03,backend/app/services/patterns.py,1061,volume/amount,系列判定,no,has_missing_*,已修复,test_m673_volume_amount_semantics
+VA-04,backend/app/services/pools.py,460,volume/amount,趋势切片,no,掩码随切片保留,已修复,test_m673_volume_amount_semantics
+VA-05,backend/app/services/trend_engine/risk_engine.py,138,volume/amount,状态回溯切片,no,掩码随切片保留,已修复,test_m673_price_domain_transform_invariants
+VA-06,scripts/backtest_patterns.py,314,volume/amount,回测切片,no,掩码随切片保留,已修复,test_m673_volume_amount_semantics
+VA-07,backend/app/services/trend_engine/trade_sim.py,158,amount,流动性,yes,缺失/窗口缺失→None,已修复,test_m673_e2e
+VA-08,scripts/backtest_trend_engine.py,197,pct/volume/amount,回测矩阵,yes,非有限行剔除,已修复,test_m673_e2e
+VA-09,backend/app/jobs/scan_patterns.py,1005,volume/amount,形态扫描,部分,掩码传递,已传递,test_m673_volume_amount_semantics
+VA-10,backend/app/services/research_screen.py,673,volume/amount,研究筛选,部分,掩码传递,已传递,test_m673_volume_amount_semantics
+VA-11,backend/app/services/stock_phase.py,192,volume/amount,阶段判定,部分,掩码传递,已传递,test_m673_volume_amount_semantics
+VA-12,backend/app/api/stock.py,667,volume/amount,K 线展示,no,缺失显示为缺失,已传递,test_m673_volume_amount_semantics
+VA-13,backend/app/services/rps.py,23,volume/amount,收益,no,使用 pct，不受影响,N/A,test_m673_e2e
+VA-14,backend/app/services/trend_engine/volume_price.py,全文件,volume,量价形态,部分,读取 volume；需调用方检查掩码,残余 P2,test_m673_volume_amount_semantics

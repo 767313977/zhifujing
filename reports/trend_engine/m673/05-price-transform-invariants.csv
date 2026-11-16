@@ -1,0 +1,13 @@
+invariant_id,transformation,condition,expected,implemented_by,test
+TI-01,构造,合成 OHLC+pct,domain=SYNTHETIC_RETURN_CHAIN + is_estimated,patterns.build_return_chain_bars,test_synthetic_never_becomes_verified
+TI-02,切片,Bars[a:b],metadata 与掩码保留,pools._slice_bars,test_domain_and_metadata_survive_slice
+TI-03,回溯切片,risk_engine._state_at,metadata 保留,risk_engine._state_at,test_domain_and_metadata_survive_risk_state_slice
+TI-04,回测切片,backtest_patterns._upto,metadata 与掩码保留,scripts/backtest_patterns.py,test_domain_and_metadata_survive_slice
+TI-05,降级,mark_synthetic_return_chain,清空 factor_*，置 estimated,pricing,test_synthetic_never_becomes_verified
+TI-06,RAW→VERIFIED,任意路径,拒绝,pricing.build_verified_adjusted_series,test_raw_never_becomes_verified
+TI-07,混域,RAW+SYNTHETIC,拒绝,pricing.assert_compatible_price_domains,test_mixed_domains_rejected
+TI-08,UNKNOWN 比较,含 UNKNOWN,拒绝,pricing.assert_compatible_price_domains,test_mixed_domains_rejected
+TI-09,序列化,metadata→JSON→读回,domain/quality 不变,describe_price_domain,test_metadata_roundtrip_keeps_domain
+TI-10,执行,成交价,仅 RAW 且 >0/有限,price_series.execution_close,test_execution_bar_is_raw_only
+TI-11,信号,SignalBar,必须 VERIFIED_*；合成/UNKNOWN 拒绝,pricing.to_signal_bar,test_signal_bar_requires_verified_domain
+TI-12,展示,SYNTHETIC/UNKNOWN,不得显示「前复权」,pricing.describe_price_domain,test_m672_pricebar_signalbar_wiring

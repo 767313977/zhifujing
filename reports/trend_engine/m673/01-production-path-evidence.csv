@@ -1,0 +1,15 @@
+path_id,file,function,price_domain_constructed,policy_checked,metadata_preserved,volume_amount_mask,production_called,evidence
+PP-01,backend/app/api/stock.py,_adjusted,yes,DISPLAY,是,是,yes,ensure_series_domain
+PP-02,backend/app/jobs/intraday_b1.py,scan,yes,SIGNAL,是,是,yes,ensure_series_domain
+PP-03,backend/app/jobs/scan_patterns.py,_load_bars,yes,SIGNAL,是,是,yes,summarize_bars_domains
+PP-04,backend/app/services/pools.py,_build_trend_bars,yes,SIGNAL,是,是,yes,ensure_series_domain
+PP-05,backend/app/services/pools.py,_slice_bars,no（切片）,继承,本阶段修复,本阶段修复,yes,Bars(...) 显式传元数据
+PP-06,backend/app/services/research_screen.py,_screen,yes,SIGNAL,是,是,yes,ensure_series_domain
+PP-07,backend/app/services/stock_phase.py,_bars_from_rows,yes,SIGNAL,是,是,yes,ensure_series_domain
+PP-08,backend/app/services/trend.py,load_bars,yes,SIGNAL,是,是,yes,ensure_series_domain
+PP-09,backend/app/services/trend_engine/risk_engine.py,_state_at,no（切片）,继承,本阶段修复,本阶段修复,yes,Bars(...) 显式传元数据
+PP-10,backend/app/services/trend_engine/trade_sim.py,entry/exit,ExecutionBar,EXECUTION,n/a,n/a,yes,execution_close
+PP-11,scripts/backtest_patterns.py,_upto,no（切片）,继承,本阶段修复,本阶段修复,yes,Bars(...) 显式传元数据
+PP-12,scripts/backtest_trend_engine.py,load_matrix,yes（数组入口）,未显式,是（构造器写入）,是,yes,build_bars_from_arrays
+PP-13,backend/app/jobs/scan_rps.py,scan,no,yes（pct 复利）,n/a,n/a,yes,RPS 独立口径
+PP-14,backend/app/services/research_backtest.py,run_signals,no,n/a,n/a,n/a,yes,库：由调用方守卫

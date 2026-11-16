@@ -1,0 +1,26 @@
+entry,path,trigger,historical_research,pit_universe_required,current_guard,guard_location,bypass_risk,eligibility_propagated
+形态回测,scripts/backtest_patterns.py,CLI,yes,yes,WIRED,evaluate_backtest_eligibility + require_backtest_eligible,strict 已阻断；探索模式可跑但 formal=False,yes（日志 + 退出码）
+Trend Engine 统一回测,scripts/backtest_trend_engine.py,CLI,yes,yes,WIRED,evaluate_backtest_eligibility + require_backtest_eligible,render-only 读取既有 summary（不再计算），新跑 strict 阻断,yes（m6_research_eligibility.json）
+信号研究内核,backend/app/services/research_backtest.py,库调用,yes,yes,LIBRARY,无（由调用方守卫）,调用方若绕过则无守卫；无正式报告输出,no
+研究筛选页,backend/app/api/research.py,HTTP,yes（窗口内）,no（当前快照）,N/A_CURRENT_ONLY,无,只返回当前数据，不宣称历史 PIT,no
+选股池,backend/app/api/pools.py,HTTP,no,no,N/A_CURRENT_ONLY,无,当前口径,no
+形态命中,backend/app/api/patterns.py,HTTP,no,no,N/A_CURRENT_ONLY,无,当前口径,no
+形态扫描任务,backend/app/jobs/scan_patterns.py,scheduler,no,no,N/A_CURRENT_ONLY,无,当日扫描,no
+RPS 扫描,jobs/scan_rps.py,scheduler,no,no,N/A_CURRENT_ONLY,无,当日横截面,no
+ETF 回测,scripts/backtest_etf.py,CLI,yes,yes,EXPLORATORY_ONLY,无,不产出正式研究报告,no
+订单回测,scripts/backtest_order.py,CLI,yes,yes,EXPLORATORY_ONLY,无,同上,no
+接力回测,scripts/backtest_relay.py,CLI,yes,yes,EXPLORATORY_ONLY,无,同上,no
+研究回测脚本,scripts/backtest_research.py,CLI,yes,yes,EXPLORATORY_ONLY,无,同上,no
+反转回测,scripts/backtest_reversal.py,CLI,yes,yes,EXPLORATORY_ONLY,无,同上,no
+板块个股回测,scripts/backtest_sector_stock.py,CLI,yes,yes,EXPLORATORY_ONLY,无,同上,no
+因子 IC,scripts/factor_ic.py,CLI,yes,no,EXPLORATORY_ONLY,无,研究诊断，不是准入报告,no
+M6.1 实验,scripts/run_m61_experiments.py,CLI,yes,yes,EXPLORATORY_ONLY,无,模型实验，不解冻模型,no
+M6.1 交易模拟,scripts/run_m61_trade_sim.py,CLI,yes,yes,EXPLORATORY_ONLY,无,同上,no
+前瞻跟踪,scripts/forward_track_c0.py,CLI,yes,yes,EXPLORATORY_ONLY,无,仅前向模拟,no
+前瞻池,scripts/forward_universe.py,CLI,yes,yes,EXPLORATORY_ONLY,无,同上,no
+前瞻存储,scripts/forward_store.py,CLI,yes,yes,EXPLORATORY_ONLY,无,同上,no
+基准 S4/S5,scripts/benchmark_s4.py;scripts/benchmark_s5.py,CLI,yes,no,EXPLORATORY_ONLY,无,性能/一致性基准,no
+M6.2 复核,scripts/m62_reproduce.py,CLI,yes,yes,EXPLORATORY_ONLY,无,历史证据复核,no
+M6.3 审计,scripts/m63_alignment_audit.py;scripts/m63_rps_v2_recompute.py,CLI,yes,no,EXPLORATORY_ONLY,无,审计/重算，不产出准入结论,no
+趋势验证,scripts/validate_trend.py,CLI,yes,no,EXPLORATORY_ONLY,无,校验工具,no
+板块共振验证,scripts/validate_sector_resonance.py,CLI,yes,no,EXPLORATORY_ONLY,无,校验工具,no

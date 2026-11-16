@@ -1,0 +1,16 @@
+status,producer,consumer,becomes_empty_array,formal_report_allowed,retryable,cacheable,next_action
+OUTSIDE_COVERAGE,coverage.check_coverage,研究/报告,no,no,no,no,调整日期或回补
+NO_COVERAGE_DATA,coverage.check_coverage,研究/报告,no,no,no,no,先采集
+PIT_UNVERIFIED,pit_guard/security_status,回测/报告,no,no,no,no,补 known_at/历史源
+NOT_BACKTEST_ELIGIBLE,pit_guard,回测,no,no,no,no,修正 universe/证据
+UNKNOWN,pricing/security_status,展示/缓存,no,no,no,no,保持未知
+PRICE_DOMAIN_UNKNOWN,pricing,信号/缓存,no,no,no,no,补元数据
+PRICE_DOMAIN_UNAVAILABLE,pricing,信号,no,no,no,no,等真实因子
+CACHE_IDENTITY_INCOMPLETE,cache_identity,缓存,no,no,yes,no,no-cache
+DATA_REVISION_UNKNOWN,cache_identity,缓存,no,no,yes,no,no-cache
+VOLUME_MISSING,patterns.Bars,量能指标,no,no,yes,yes,返回不可用
+AMOUNT_MISSING,patterns.Bars,流动性指标,no,no,yes,yes,返回不可用
+DATA_QUALITY_INVALID,patterns,构造器,no,no,no,no,拒绝该行
+NON_PIT_EXPLORATORY,pit_guard,报告,no,no,no,yes,仅探索
+PASS,pit_guard,正式报告,no,yes,no,yes,正常使用
+IN_COVERAGE,coverage,研究,no,yes,no,yes,正常使用

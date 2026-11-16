@@ -1,0 +1,10 @@
+risk_id,severity,description,evidence,impact,mitigation,status,gate
+R-02,P1,PriceBar/SignalBar 仍未构造,price_series/pricing,信号域仅以 Bars 元数据表达,ExecutionBar 已构造；等待真实因子,部分修复,是（G9-PRICE）
+R-04,P1,无历史 ST/退市源,pit_guard + backtest 脚本,严格研究被阻断,统一守卫 + 三模式,部分修复,是（G9-PIT）
+R-05,P1,无历史 universe 成分/退市名单,universe.py,幸存者偏差无法量化,unknown 保留并阻断,部分修复,是（G2/G9-PIT）
+R-06,P2,16 处 N/A 缓存仅有结构性证据,cache 复审 CSV,极端情况下仍可能跨数据复用,逐项证据 + 测试,部分修复,否
+R-07,P2,概念覆盖起点 2025-03-05,coverage,覆盖期外不可用,OUTSIDE_COVERAGE + 报告区间,部分修复,否
+N-04,P1,API 未输出 price_domain,07 决策包,客户端无法区分口径,离线提案,未解决（待批准）,否
+N-07,P2,量额缺失以掩码表达但数值仍为 0,patterns.Bars,第三方直接读 bars.volume 会看到 0,新增 has_missing_* + 文档；消费方需检查掩码,部分修复,否
+N-08,P2,体检缓存无 data_revision,api/stock._trap_key,10 分钟内数据更新可能复用,TTL + 算法身份；已记录反例条件,部分修复,否
+N-09,P2,data_revision 仅 disposable 预演,06 报告,真实库未安装,需要用户批准后迁移,未解决（待授权）,否

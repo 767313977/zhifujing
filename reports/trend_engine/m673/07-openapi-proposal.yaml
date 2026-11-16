@@ -1,0 +1,52 @@
+# M6.7.3 B7 提案：OpenAPI additive 变更（未接入生产）
+# Phase 1：响应头；Phase 2：序列级可选 price_meta。
+paths:
+  /api/stock/{code}/daily:
+    get:
+      responses:
+        "200":
+          headers:
+            X-Price-Domain:
+              required: false
+              description: RAW / VERIFIED_QFQ / VERIFIED_HFQ / SYNTHETIC_RETURN_CHAIN / UNKNOWN
+              schema: {type: string}
+            X-Price-Quality:
+              required: false
+              description: OK / PARTIAL / UNKNOWN / INVALID_DATA
+              schema: {type: string}
+            X-Price-Policy-Version:
+              required: false
+              description: PIT/价格域策略版本（内部诊断）
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StockDailyRow"
+components:
+  schemas:
+    StockDailyRow:
+      type: object
+      properties:
+        trade_date: {type: string, format: date}
+        open: {type: number, nullable: true}
+        high: {type: number, nullable: true}
+        low: {type: number, nullable: true}
+        close: {type: number, nullable: true}
+        pct_chg: {type: number, nullable: true}
+        volume: {type: number, nullable: true}
+        amount: {type: number, nullable: true}
+        price_domain:
+          type: string
+          nullable: true
+          enum: [RAW, VERIFIED_QFQ, VERIFIED_HFQ, SYNTHETIC_RETURN_CHAIN, UNKNOWN]
+          description: Phase 2 可选；缺失/null 不等于 RAW
+        price_meta:
+          type: object
+          nullable: true
+          description: Phase 2 序列级元数据
+          properties:
+            domain: {type: string}
+            quality_status: {type: string}
+            policy_version: {type: string}

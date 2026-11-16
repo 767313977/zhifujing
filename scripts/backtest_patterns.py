@@ -323,6 +323,10 @@ def _upto(bars: Bars, end: int) -> Bars:
         # 代码要一起带过去：「知行超级B1」的 `宽幅板` 按代码前缀判 20cm，
         # 丢了它整条判据就退化成「只看近 200 日有没有 >15% 的单日涨幅」
         code=bars.code,
+        price_domain=bars.price_domain,
+        price_metadata=bars.price_metadata,
+        volume_missing=None if bars.volume_missing is None else bars.volume_missing[:end],
+        amount_missing=None if bars.amount_missing is None else bars.amount_missing[:end],
     )
 
 

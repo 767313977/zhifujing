@@ -145,6 +145,10 @@ def _state_at(bars: Bars, index: int, model: str, config: cfg_module.RiskConfig)
         amount=bars.amount[: index + 1],
         pct_chg=bars.pct_chg[: index + 1],
         code=bars.code,
+        price_domain=bars.price_domain,
+        price_metadata=bars.price_metadata,
+        volume_missing=None if bars.volume_missing is None else bars.volume_missing[: index + 1],
+        amount_missing=None if bars.amount_missing is None else bars.amount_missing[: index + 1],
     )
     structure = trend_structure.evaluate(sliced)
     conditions, _levels = _conditions(sliced, model, structure, config)

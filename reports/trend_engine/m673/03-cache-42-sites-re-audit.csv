@@ -1,0 +1,43 @@
+cache_id,file,function,line,exists_now,is_real_cache,object_lifecycle,cross_request_reuse,depends_price_domain,depends_revision,depends_pit,depends_universe_sector,current_key,invalidation,final_disposition,evidence
+C-01,backend/app/egress_policy.py,module,43,yes,yes,进程单例,yes,no,no,no,no,签名(path/mtime/size),文件变化,NOT_APPLICABLE,配置对象；不在研究链路
+C-02,backend/app/egress_policy.py,module,44,yes,no,签名变量,yes,no,no,no,no,path+mtime+size,文件变化,CONST_NOT_CACHE,签名组成部分非缓存
+C-03,backend/app/api/admin.py,coverage,88,yes,yes,TTL 60s,yes,no,no,no,no,时间,TTL,NOT_APPLICABLE,运维表覆盖统计
+C-04,backend/app/api/anomaly_map.py,module,317,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_START_CACHE_MAX
+C-05,backend/app/api/anomaly_map.py,_starts,319,yes,yes,TTL dict,yes,no,no,no,no,参数+时间桶,TTL,NOT_APPLICABLE,异动展示；仅用 is_st 名称判断
+C-06,backend/app/api/anomaly_map.py,module,359,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_MAP_CACHE_MAX
+C-07,backend/app/api/anomaly_map.py,_map,360,yes,yes,TTL dict,yes,no,no,no,no,交易日+参数,TTL,NOT_APPLICABLE,异动地图展示
+C-08,backend/app/api/auction.py,industry,204,yes,yes,TTL 单例,yes,no,no,no,yes(名称),时间,TTL,NOT_APPLICABLE,行业名称映射
+C-09,backend/app/api/etf.py,module,44,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_TRACK_CACHE_MAX
+C-10,backend/app/api/etf.py,track,45,yes,yes,TTL dict,yes,no,no,no,no,库绑定+代码+参数,TTL,NOT_APPLICABLE,ETF 独立域
+C-11,backend/app/api/market.py,industry,171,yes,yes,TTL 单例,yes,no,no,no,yes,交易日+参数,日期,NOT_APPLICABLE,行业广度展示
+C-12,backend/app/api/patterns.py,module,129,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_TRACK_CACHE_MAX
+C-13,backend/app/api/patterns.py,track,166,yes,yes,LRU+TTL,yes,yes,no,no,no,cohorts/top/days/start/日期+身份,日期或身份,WIRED_IDENTITY,synthetic_key_parts
+C-14,backend/app/api/patterns.py,trend_flags,728,yes,yes,LRU 按天,yes,yes,no,no,no,engine+day+日期+身份,日期或身份,WIRED_IDENTITY,synthetic_key_parts
+C-15,backend/app/api/patterns.py,module,729,yes,no,锁,-,-,-,-,-,-,-,CONST_NOT_CACHE,_TREND_CACHE_LOCK
+C-16,backend/app/api/patterns.py,module,731,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_TREND_CACHE_DAYS
+C-17,backend/app/api/pools.py,module,72,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_TRACK_CACHE_MAX
+C-18,backend/app/api/pools.py,_track_cache,79,yes,yes,TTL dict,yes,yes,yes,no,no,revision+身份+raw_key,revision 或身份,WIRED_IDENTITY,_effective_key
+C-19,backend/app/api/stock.py,module,121,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,NEWS_CACHE_MAX
+C-20,backend/app/api/stock.py,news,124,yes,yes,TTL dict,yes,no,no,no,no,code+limit,TTL,NOT_APPLICABLE,外部新闻
+C-21,backend/app/api/stock.py,module,129,yes,no,锁,-,-,-,-,-,-,-,CONST_NOT_CACHE,_news_cache_lock
+C-22,backend/app/api/stock.py,module,168,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,TRAP_CACHE_MAX
+C-23,backend/app/api/stock.py,trap,172,yes,yes,TTL 600s,yes,yes,no,no,no,code+身份,TTL/身份,PARTIAL_WIRED,_trap_key；无 revision
+C-24,backend/app/api/stock.py,module,173,yes,no,锁,-,-,-,-,-,-,-,CONST_NOT_CACHE,_trap_cache_lock
+C-25,backend/app/jobs/collect_etf_bar.py,share_codes,75,yes,yes,单例,yes,no,no,no,no,库绑定,绑定,NOT_APPLICABLE,采集侧 ETF
+C-26,backend/app/jobs/collect_etf_bar.py,fund_types,147,yes,yes,单例,yes,no,no,no,no,日期,日期,NOT_APPLICABLE,采集侧 ETF
+C-27,backend/app/services/etf_flow.py,usable,100,yes,yes,单例,yes,no,no,no,no,库绑定+日期,绑定/日期,NOT_APPLICABLE,ETF 独立域
+C-28,backend/app/services/etf_flow.py,split,104,yes,yes,单例,yes,no,no,no,no,库绑定+区间,绑定/区间,NOT_APPLICABLE,ETF 独立域
+C-29,backend/app/services/etf_track.py,data,243,yes,yes,单例,yes,no,no,no,no,库绑定+日期,绑定/日期,NOT_APPLICABLE,ETF 独立域
+C-30,backend/app/services/etf_track.py,module,430,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_ROWS_CACHE_DAYS
+C-31,backend/app/services/financials.py,module,24,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,CACHE_DAYS
+C-32,backend/app/services/research_screen.py,result,151,yes,yes,LRU+TTL,yes,yes,yes,no,yes,name+day+params+revision+身份,revision/身份,WIRED_IDENTITY,_cache_key
+C-33,backend/app/services/research_screen.py,module,152,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_CACHE_TTL_SECONDS
+C-34,backend/app/services/research_screen.py,module,153,yes,no,常量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_CACHE_MAX_ENTRIES
+C-35,backend/app/services/research_screen.py,module,163,yes,no,计数器,-,-,-,-,-,-,-,CONST_NOT_CACHE,_CACHE_STATS
+C-36,backend/app/services/stock_phase.py,phase,69,yes,yes,按版本 dict,yes,yes,no,yes,no,(latest/rows)+身份,日期/身份,WIRED_IDENTITY,_phase_version
+C-37,backend/app/services/stock_phase.py,module,70,yes,no,版本变量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_PHASE_CACHE_VERSION
+C-38,backend/app/services/stock_phase.py,oversold,74,yes,yes,按版本 dict,yes,yes,no,yes,no,(latest/rows)+身份,日期/身份,WIRED_IDENTITY,_phase_version
+C-39,backend/app/services/stock_phase.py,module,75,yes,no,版本变量,-,-,-,-,-,-,-,CONST_NOT_CACHE,_OVERSOLD_CACHE_VERSION
+C-40,backend/app/services/stock_phase.py,module,77,yes,no,锁,-,-,-,-,-,-,-,CONST_NOT_CACHE,_PHASE_CACHE_LOCK
+C-41,backend/app/services/trade_journal.py,levels,322,yes,yes,单例,yes,no,yes(日期),no,no,库绑定+日期,绑定/日期,NOT_APPLICABLE,交易日记独立域
+C-42,backend/app/services/trap.py,hot,618,yes,yes,TTL 600s,yes,no,no,no,no,code,TTL,NOT_APPLICABLE,外部人气榜展示

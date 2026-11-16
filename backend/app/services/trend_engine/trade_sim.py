@@ -156,6 +156,8 @@ class Series:
         low = np.asarray([bars[day].low for day in self.days], dtype=float)
         self.close = close
         self.amount = np.asarray([bars[day].amount or 0.0 for day in self.days], dtype=float)
+        # M6.7.3：成交额缺失掩码（None=缺失，0 只是兼容占位）
+        self.amount_missing = np.asarray([bars[day].amount is None for day in self.days], dtype=bool)
         self.ma20 = _rolling_mean(close, 20)
         self.ma60 = _rolling_mean(close, 60)
         self.atr = _atr(high, low, close, 14)
@@ -186,6 +188,10 @@ class Series:
 
     def amount_ratio(self, position: int) -> float | None:
         if position <= 0:
+            return None
+        # M6.7.3：当前日或回看窗口任一成交额缺失 → 不可用（不得把缺失当 0）
+        start = max(0, position - 19)
+        if self.amount_missing[start : position + 1].any():
             return None
         base = float(self.amount_mean20[position - 1])
         if not np.isfinite(base) or base <= 0:
