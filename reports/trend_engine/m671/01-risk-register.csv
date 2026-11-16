@@ -1,0 +1,12 @@
+risk_id,severity,description,evidence,impact,mitigation,status,gate
+R-01,P1,生产合成价格序列被命名为前复权（raw+pct_chg 复利，无因子血缘）,backend/app/services/patterns.py:1118-1181,信号价域无法按 G9 审计；换供应商或修订后不可复现,改名 build_return_chain_bars；Bars 增加 price_domain=SYNTHETIC_RETURN_CHAIN 与 price_metadata；旧名保留 DeprecationWarning,已修复（命名与元数据）；G9 仍需真实因子,是（G9-PRICE）
+R-02,P1,pricing.py 双价格域契约未接入生产（生产不构造 PriceBar/SignalBar/ExecutionBar）,backend/app/services/trend_engine/pricing.py:230-414,契约与实现分叉，文档易被误读为已落地,新增 PriceDomain/Policy/validate/require/assert/build_verified/mark_synthetic/describe 并从 trade_sim 与消费者测试校验,部分修复（契约+强制入口+测试；生产对象仍未构造）,是（G9-PRICE）
+R-03,P2,build_return_chain_bars 入口对 None 使用 `or 0.0`（volume/amount/pct_chg）,backend/app/services/patterns.py:1163-1165,绕过 usable_bar 的调用方会把缺失值变 0,上游已用 BAR_REQUIRED_FIELDS 过滤；本阶段未改入口，避免改变历史序列,未解决（P2，保持现状并记录）,否
+R-04,P1,ST/*ST 只能按当前证券简称识别，历史 ST 不可还原,backend/app/services/limit_rules.py:127,历史涨跌停档位可能错误，影响回测成交假设,新增 security_status.py PIT 事件模型与查询；严格 PIT 缺 known_at 返回 PIT_UNVERIFIED；当前名称路径标记 CURRENT_SNAPSHOT_HEURISTIC,部分修复（契约完成；无授权历史源，生产仍不可用于历史回测）,是（G9-PIT）
+R-05,P1,历史证券池/行业/板块成分不可还原；退市股可能缺失,stock_basic 无 list_date/status；stock_universe 为当前快照；sector_member 覆盖约 60 交易日,幸存者偏差、当前成分回填历史,新增 universe.build_historical_universe（included/excluded/unknown/coverage/quality）；无证据进 unknown 不丢弃,部分修复（契约完成；无历史成员数据来源）,是（G2/G9-PIT）
+R-06,P2,特征缓存键未包含价格域/revision/算法版本/PIT 策略,cache_identity.py 新增前只有 db+code+params 形态,跨版本缓存污染,新增 REQUIRED/OPTIONAL 身份字段与 build_feature_cache_key；UNKNOWN 域拒绝缓存；旧键保留,部分修复（契约+测试；未接线生产缓存）,否
+R-07,P2,概念数据自 2025-03-05 起，更早历史题材不可回溯,stock_concept 覆盖起点（M6.7 实测）,早期题材研究受限,报告中标注覆盖起点,未解决（数据覆盖限制）,否
+N-01,P1,严格 PIT 缺少 known_at 时若返回 NORMAL 会伪造历史,security_status.get_security_status,错误状态进入回测,严格模式 known_at 必填，否则 UNKNOWN + PIT_UNVERIFIED,已修复（契约层）,是（G9-PIT）
+N-02,P1,同一证券同一时点多状态被静默择一,security_status.get_security_status,错误状态无法追溯,冲突返回 UNKNOWN/CONFLICT 并保留 evidence_ids；detect_temporal_conflict 可批量检测,已修复（契约层）,是（G9-PIT）
+N-03,P2,SYNTHETIC_RETURN_CHAIN 可能被展示为「前复权」,describe_price_domain,误导用户与报告,display_label 明确「收益链合成（非正式复权）」；UNKNOWN 显示「价格口径未知」,已修复（展示文案）,否
+N-04,P1,生产 API 尚未输出 price_domain 字段,api/stock.py 等 K 线响应,前端无法区分口径,仅在 Bars/pricing 内部标记；API 契约变更列为 breaking-change candidate，本阶段不强制改,未解决（等待评审）,否

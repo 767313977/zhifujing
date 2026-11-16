@@ -68,7 +68,7 @@ from app.schemas import (
 )
 from app.services import chip, limit_rules, stock_events, trap
 from app.services.auth import Cooldown, RateLimiter, current_user
-from app.services.patterns import build_bars
+from app.services.patterns import build_return_chain_bars as build_bars
 from app.services.stock_phase import load_phase
 from app.services.themes import Attribution, attribute
 from app.services.usage import QuotaLevel, level_label, quota_level

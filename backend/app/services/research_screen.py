@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.models import RpsDaily, SectorDaily, SectorMember, StockBasic, StockDaily, StockUniverse, TradeCalendar
 from app.services import data_revision, limit_rules, rps as rps_calc, trend
-from app.services.patterns import build_bars, usable_bar
+from app.services.patterns import build_return_chain_bars as build_bars, usable_bar
 from app.services.trend_engine import indicators as te_indicators
 
 TREND_STRATEGY = {

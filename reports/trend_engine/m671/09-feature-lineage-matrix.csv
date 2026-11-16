@@ -1,0 +1,13 @@
+feature,generator,consumer,price_domain_input,universe_input,sector_version,pit_policy,algorithm_version,missing_handling,output_quality,lineage_complete
+RPS20/50/60/120/250,jobs/scan_rps.py,pools/momentum/research_screen,pct_chg 复利（SYNTHETIC_RETURN_CHAIN）,当日有 pct_chg 的股票（90% 覆盖闸）,N/A,无 known_at,services/rps.py（唯一实现）,覆盖<90% 记 None,PARTIAL,否（无版本列）
+板块 RET20/60,trend_engine/sector_strength.py,API/报告,sector_daily.pct_chg 复利,板块交易日横截面,kph_selected/kph_industry,无,sector-strength-1.0.0,覆盖<90% 记 None,PARTIAL,否
+板块 RPS,sector_rps.py / sector_strength.py,API/报告,sector_daily.pct_chg 复利,当日有值板块,kph_selected/kph_industry,无,sector-strength-1.0.0,None,PARTIAL,否
+板块广度 up_ratio,trend_engine/sector_strength.py,API/报告,个股 stock_daily,sector_member 成员,同 taxonomy,无,sector-strength-1.0.0,manifest 不完整→None,PARTIAL,部分（manifest）
+趋势模板,services/trend.py,pools/页面,build_return_chain_bars（SYNTHETIC）,调用方代码集合,N/A,无,模块内常量,usable_bar 过滤,PARTIAL,否
+技术形态,services/patterns.py,scan_patterns/pools/intraday,同上,当日日线,N/A,无,形态定义未版本化,样本不足 None,PARTIAL,否
+动量特征,trend_engine/momentum.py,模型/打分,同上 + rps_daily,调用方,N/A,无,未版本化,None,PARTIAL,否
+结构特征,trend_engine/trend_structure.py,模型/打分,同上,调用方,N/A,无,未版本化,None,PARTIAL,否
+量价特征,trend_engine/volume_price.py,模型/打分,同上,调用方,N/A,无,未版本化,None,PARTIAL,否
+风险退出,trend_engine/risk_engine.py,模型/交易计划,同上,持仓集合,N/A,无,未版本化,None,UNKNOWN,否
+交易模拟执行,trade_sim.py,回测,raw（ExecutionBar 语义）,调用方,N/A,无,模型版本字符串,unvaluable,ADJUSTED/RAW_APPROX,部分
+交易模拟信号,trade_sim.py,回测,RAW_APPROX 或 signal_bars,调用方,N/A,无,模型版本字符串,None,PENDING_REVIEW（RAW_APPROX）,否

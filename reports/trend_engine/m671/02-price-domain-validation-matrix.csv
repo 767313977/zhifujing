@@ -1,0 +1,14 @@
+rule_id,check,condition,expected,test
+PDV-01,默认域,构造 PriceSeriesMetadata(),price_domain=UNKNOWN 且 validate 标记 PRICE_DOMAIN_UNKNOWN,test_default_domain_is_unknown
+PDV-02,正式复权血缘,VERIFIED_QFQ 缺任一因子字段或 quality!=OK,flags 包含对应 *_MISSING / QUALITY_NOT_OK,test_verified_requires_full_factor_lineage
+PDV-03,正式复权构造,未验证元数据调用 build_verified_adjusted_series,抛 PriceDomainViolation,test_verified_series_construction_rejected_without_metadata
+PDV-04,合成链冒充复权,SYNTHETIC + adjustment_type=FORWARD,flags 包含 SYNTHETIC_CLAIMS_ADJUSTED,test_synthetic_cannot_claim_adjusted
+PDV-05,执行域禁止项,SYNTHETIC/QFQ/HFQ 进入 EXECUTION_POLICY,抛 PriceDomainViolation,test_execution_policy_forbids_adjusted_and_synthetic
+PDV-06,信号域,T0: RAW；T1: UNKNOWN,均抛（RAW 在 forbidden；UNKNOWN 在 REJECT）,test_signal_policy_rejects_raw_and_unknown
+PDV-07,混域计算,RAW + SYNTHETIC 同批,抛 PriceDomainViolation,test_mixed_domains_in_one_calculation_rejected
+PDV-08,展示文案,SYNTHETIC / UNKNOWN,label 不含「前复权」,test_synthetic_is_labelled_not_as_qfq
+PDV-09,RAW 误挂复权类型,RAW + FORWARD,flags 包含 RAW_WITH_ADJUSTMENT_TYPE,test_raw_with_forward_adjustment_type_flagged
+PDV-10,OHLC 合法性,high<low 或价格<=0（既有 build_price_bar）,抛 PriceDomainError,test_unknown_factor_semantics_and_ohlc_consistency
+PDV-11,因子非正,adj_factor<=0,adjustment_status=INVALID_DATA / quality=INVALID_DATA,test_unknown_factor_semantics_and_ohlc_consistency
+PDV-12,UNKNOWN 参与比较,domains 含 UNKNOWN,抛 PriceDomainViolation,test_mixed_domains_in_one_calculation_rejected
+PDV-13,正式复权线性缩放,完整血缘 + factor>0,逐价同比例缩放；factor<=0 抛错,test_verified_series_scales_uniformly_and_rejects_bad_factor

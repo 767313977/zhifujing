@@ -1,0 +1,19 @@
+cache_id,file,line,type,current_key,identity_fields,price_domain,data_revision,algorithm_version,pit_policy,risk,migration_action
+CI-01,backend/app/api/stock.py,121,进程内 TTL dict,库绑定+代码+参数+时间桶,code/params,无,无,无,无,中,保持；后续接入 build_feature_cache_key
+CI-02,backend/app/api/stock.py,168,进程内 TTL dict,库绑定+代码+参数+时间桶,code/params,无,无,无,无,中,同上
+CI-03,backend/app/api/etf.py,44,进程内 TTL dict,库绑定+代码+参数,code/params,无,无,无,无,低,保持
+CI-04,backend/app/api/pools.py,72,进程内 TTL dict,库绑定+池参数+交易日,params/date,无,无,无,无,中,保持；池结果可加 universe_revision
+CI-05,backend/app/api/patterns.py,129,进程内 TTL dict（预热）,库绑定+参数+交易日,params/date,无,无,无,无,中,保持
+CI-06,backend/app/api/market.py,171,进程内 TTL dict,交易日+参数,date/params,无,无,无,无,低,保持
+CI-07,backend/app/api/anomaly_map.py,317,进程内 TTL dict,参数+时间桶,params/bucket,无,无,无,无,低,保持
+CI-08,backend/app/api/anomaly_map.py,359,进程内 TTL dict,交易日+参数+时间桶,date/params,无,无,无,无,低,保持
+CI-09,backend/app/api/admin.py,94,进程内 TTL dict,时间 TTL,无,无,无,无,无,低,保持
+CI-10,backend/app/services/etf_track.py,243,进程内单例,库绑定+日期+参数,bind/date/params,无,无,无,无,低,保持
+CI-11,backend/app/services/etf_screen.py,375,进程内单例,库绑定+日期+参数,bind/date/params,无,无,无,无,低,保持
+CI-12,backend/app/services/etf_flow.py,100,进程内单例,库绑定+日期+参数,bind/date/params,无,无,无,无,低,保持
+CI-13,backend/app/services/etf_flow.py,104,进程内单例,库绑定+日期区间+参数,bind/range/params,无,无,无,无,低,保持
+CI-14,backend/app/jobs/collect_etf_bar.py,75,进程内单例,库绑定+代码集合,bind/codes,无,无,无,无,低,保持
+CI-15,backend/app/jobs/collect_etf_bar.py,147,进程内单例,日期+基金类型,date,无,无,无,无,低,保持
+CI-16,backend/app/config.py,490,lru_cache 单例,进程级,-,无,无,无,无,无,保持
+CI-17,backend/app/egress_policy.py,197,进程级缓存,配置对象,-,无,无,无,无,无,保持
+CI-18,backend/app/services/trend_engine/cache_identity.py,73,新增契约函数,sha256(db+code+params+identity),price_domain/data_revision/algorithm_version/pit_policy_version/provider/dataset/schema_version/adjustment_type/factor_version/factor_base_date/universe_revision/sector_taxonomy_version/as_of_date/known_at,必填,必填,必填,必填,无（UNKNOWN 拒绝缓存）,已实现；待接线

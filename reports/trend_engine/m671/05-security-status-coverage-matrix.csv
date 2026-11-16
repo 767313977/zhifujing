@@ -1,0 +1,15 @@
+status_type,source_table,historical_pit,effective_time,available_time,coverage,missing_semantics,backtest_eligible,notes
+NORMAL,无授权历史状态表,否,无,无,N/A,UNKNOWN,否,不得用当前未标记 ST 反推历史 NORMAL
+ST,stock_basic.name（当前快照，启发式）,否,无,无,N/A,UNKNOWN,否,limit_rules.py:127 只能识别当前 ST；CURRENT_SNAPSHOT_HEURISTIC
+STAR_ST,stock_basic.name（当前快照，启发式）,否,无,无,N/A,UNKNOWN,否,同上；*ST 需真实事件源
+DELISTING_RISK,无授权历史状态表,否,无,无,N/A,UNKNOWN,否,仅保留枚举
+DELISTING_ARRANGEMENT,无授权历史状态表,否,无,无,N/A,UNKNOWN,否,仅保留枚举
+DELISTED,无退市名单历史表,否,无,无,N/A,UNKNOWN,否,不得从当前股票池缺失推断过去退市
+SUSPENDED,无停牌事件表,否,无,无,N/A,UNKNOWN,否,现有实现以「当日无日线」间接表现，非状态证据
+涨跌停档位,limit_rules（规则推导）,部分,交易日,交易日,规则覆盖,UNKNOWN,否,规则本身可回溯；ST 档位依赖历史状态，当前不可靠
+历史行业归属,stock_basic.industry（当前）,否,无,无,N/A,UNKNOWN,否,当前值，禁止回填历史
+历史市值/股本,stock_basic 快照（asof 字段）,否,快照日,采集日,仅快照,UNKNOWN,否,读取时按股价缩放，非历史序列
+证券类型/板块,代码前缀规则,是（规则）,交易日,交易日,规则覆盖,OK,是,代码前缀不随历史变化（除代码变更）
+指数/板块成分,sector_member（导入快照，manifest 闸门）,部分,导入区间,导入时间,约 60 交易日（M6.7 实测，未重测）,UNKNOWN,否,超出区间不返回，不伪造
+IPO/重新上市,无授权历史状态表,否,无,无,N/A,UNKNOWN,否,仅保留枚举/契约
+代码变更/合并,无映射表,否,无,无,N/A,UNKNOWN,否,存在实体混淆风险，需真实映射后再启用

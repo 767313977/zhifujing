@@ -25,7 +25,7 @@ from app.services.patterns import (
     OVERSOLD_DEV_PCT,
     OVERSOLD_MA,
     PhaseVerdict,
-    build_bars,
+    build_return_chain_bars as build_bars,
     classify_phase,
     oversold_deviation,
     usable_bar,

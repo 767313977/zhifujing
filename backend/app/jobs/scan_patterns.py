@@ -86,7 +86,7 @@ from app.services.patterns import (
     MIN_SCORE,
     WUDAO_MIN_BARS,
     Bars,
-    build_bars,
+    build_return_chain_bars as build_bars,
     evaluate,
     is_st,
     usable_bar,

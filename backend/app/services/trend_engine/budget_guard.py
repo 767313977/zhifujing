@@ -109,7 +109,9 @@ class RequestBudgetGuard:
                 fd = os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 os.close(fd)
                 break
-            except FileExistsError:
+            except (FileExistsError, PermissionError):
+                # Windows 上锁文件被另一线程删除的瞬间会短暂抛 PermissionError，
+                # 与 FileExistsError 一样重试；超时后仍 fail closed。
                 if time.monotonic() > deadline:
                     raise BudgetExhausted("预算锁等待超时，fail closed")
                 time.sleep(0.02)

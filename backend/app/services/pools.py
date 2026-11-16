@@ -38,7 +38,7 @@ from app.services import (
     sector_rps,
     trend,
 )
-from app.services.patterns import PATTERNS, Bars, build_bars, is_st, usable_bar
+from app.services.patterns import PATTERNS, Bars, build_return_chain_bars as build_bars, is_st, usable_bar
 from app.services.trading_days import recent_trade_days
 from app.services.trend_engine import indicators as te_indicators
 from app.sources.base import chunked

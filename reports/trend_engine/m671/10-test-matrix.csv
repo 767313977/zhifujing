@@ -1,0 +1,8 @@
+suite,command,scope,exit_code,passed,failed,skipped,duration,notes
+T-01,新建契约测试,pytest tests/test_m671_price_domain.py tests/test_m671_price_domain_integration.py tests/test_m671_build_bars_price_domains.py tests/test_m671_security_status_pit.py tests/test_m671_historical_universe.py tests/test_m671_cache_identity.py tests/test_m671_pit_propagation.py,0,53,0,0,0.51s,全部通过
+T-02,M6.1-M6.7 契约回归,pytest tests/test_trend_m6*.py,0,179,0,0,6.13s,19 个文件
+T-03,Trend Engine 相关选择,-k "pattern or trend or pool or trade or phase or rps or sector or build_bars",0,644,0,0,67.20s,1431 deselected
+T-04,后端全量,pytest -q -p no:cacheprovider,0,2071,0,4,455.41s,50 warnings；副作用：migration-report.json
+T-05,Ruff,ruff check backend/app tests scripts,0,-,-,-,-,All checks passed
+T-06,git diff --check,git diff --check,0,-,-,-,-,无 whitespace 错误
+T-07,mypy,mypy,NOT_RUN,-,-,-,-,未安装；未新增依赖

@@ -27,7 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import StockDaily, TradeCalendar
-from app.services.patterns import Bars, build_bars, usable_bar
+from app.services.patterns import Bars, build_return_chain_bars as build_bars, usable_bar
 from app.sources.base import chunked
 
 #: 第 8 条的门槛（RS ≥ 70）

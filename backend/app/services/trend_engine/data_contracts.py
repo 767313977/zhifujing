@@ -352,3 +352,81 @@ def mapping_is_approved(mapping: SectorProviderMapping) -> dict:
         "candidate_only": not approved,
         "reason": "" if approved else "FuzzyOrUnreviewedMapping",
     }
+
+
+# ---------------------------------------------------------------- M6.7.1 传播
+
+
+QUALITY_ORDER = {
+    QualityStatus.VERIFIED.value: 5,
+    QualityStatus.PARTIAL.value: 4,
+    QualityStatus.SYNTHETIC.value: 3,
+    QualityStatus.UNKNOWN.value: 2,
+    QualityStatus.CONFLICT.value: 1,
+    QualityStatus.REJECTED.value: 0,
+}
+
+
+def propagate_quality_status(statuses: list[str]) -> str:
+    """转换链上按最差状态传播（REJECTED 最差，VERIFIED 最好）。"""
+    if not statuses:
+        return QualityStatus.UNKNOWN.value
+    return min(statuses, key=lambda item: QUALITY_ORDER.get(item, 0))
+
+
+def resolve_as_of_record(
+    records: list[dict],
+    *,
+    as_of: str,
+    known_at: str | None,
+    effective_field: str = "effective_from",
+    available_field: str = "available_at",
+) -> dict:
+    """按 PIT 选择一条记录：生效时间 ≤ as_of，且（严格时）可得时间 ≤ known_at。
+
+    多条候选时取 `available_at` 最新的一条；无候选返回 `{}` 并说明原因。
+    """
+    if not known_at:
+        return {"record": None, "reason": "KNOWN_AT_REQUIRED", "candidates": 0}
+    candidates = []
+    for record in records:
+        effective = record.get(effective_field)
+        available = record.get(available_field)
+        if not effective or not available:
+            continue
+        if effective > as_of:
+            continue
+        if available > known_at:
+            continue
+        if record.get("is_cancelled"):
+            continue
+        candidates.append(record)
+    if not candidates:
+        return {"record": None, "reason": "NO_MATCHING_RECORD", "candidates": 0}
+    latest = max(candidates, key=lambda item: item.get(available_field) or "")
+    return {"record": latest, "reason": "OK", "candidates": len(candidates)}
+
+
+def detect_temporal_conflict(events: list[dict], *, id_field: str = "security_id") -> list[dict]:
+    """检测同一主体状态区间重叠（同一时点两个有效状态）。"""
+    grouped: dict[str, list[dict]] = {}
+    for event in events:
+        if event.get("is_cancelled"):
+            continue
+        grouped.setdefault(str(event.get(id_field)), []).append(event)
+
+    conflicts = []
+    for key, items in grouped.items():
+        ordered = sorted(items, key=lambda item: str(item.get("effective_from") or ""))
+        for previous, current in zip(ordered, ordered[1:]):
+            previous_to = previous.get("effective_to")
+            if previous_to is None or str(previous_to) > str(current.get("effective_from") or ""):
+                conflicts.append(
+                    {
+                        id_field: key,
+                        "left": previous.get("revision_id") or previous.get("source_record_id"),
+                        "right": current.get("revision_id") or current.get("source_record_id"),
+                        "overlap_at": current.get("effective_from"),
+                    }
+                )
+    return conflicts

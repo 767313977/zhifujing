@@ -1,0 +1,11 @@
+callsite_id,file,line,function,input,current_output_semantics,downstream_consumers,risk,required_domain,target_action
+PD-01,backend/app/api/stock.py,667,stock_detail/klines,stock_daily raw bars,SYNTHETIC_RETURN_CHAIN（旧称前复权）,K 线接口 / 前端图表,P1,display,改为 build_return_chain_bars 并输出 price_domain
+PD-02,backend/app/services/pools.py,549,build_pool,bars items,SYNTHETIC_RETURN_CHAIN,选股池,P1,signal_approx,同上
+PD-03,backend/app/jobs/intraday_b1.py,157,intraday scan,SYNTHETIC_RETURN_CHAIN,盘中 B1 扫描,P1,signal_approx,同上
+PD-04,backend/app/services/research_screen.py,670,research screen,SYNTHETIC_RETURN_CHAIN,研究筛选,P1,signal_approx,同上
+PD-05,backend/app/jobs/scan_patterns.py,1003,pattern scan,SYNTHETIC_RETURN_CHAIN,形态扫描,P1,signal_approx,同上
+PD-06,backend/app/services/stock_phase.py,192,load_phase,SYNTHETIC_RETURN_CHAIN,阶段判定,P1,signal_approx,同上
+PD-07,backend/app/services/trend.py,148,trend template,SYNTHETIC_RETURN_CHAIN,趋势模板,P1,signal_approx,同上
+PD-08,backend/app/services/trend_engine/trade_sim.py,235,simulate,execution bars=RAW; signal_bars=adjusted,双域分离（M6.3 已实现）,回测与交易模拟,P0,execution=RAW,保持并新增声明校验
+PD-09,backend/app/services/patterns.py,1117,build_return_chain_bars,raw+pct_chg,SYNTHETIC_RETURN_CHAIN（显式标记）,上述 7 个调用点,P1,signal_approx,新增 price_domain/price_metadata
+PD-10,backend/app/services/trend_engine/pricing.py,231,PriceDomain/Policy,n/a,统一价格域契约,P0,n/a,从参考契约升级为校验入口

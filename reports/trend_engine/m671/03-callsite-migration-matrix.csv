@@ -1,0 +1,11 @@
+callsite_id,file,line,consumer_type,before_symbol,before_semantics,after_symbol,after_domain,metadata_added,behavior_change,test
+CS-01,backend/app/api/stock.py,667,K线展示 / API,build_bars,SYNTHETIC_RETURN_CHAIN（旧称前复权）,build_return_chain_bars as build_bars,SYNTHETIC_RETURN_CHAIN,是（Bars 字段）,无（数值不变）,test_m671_build_bars_price_domains
+CS-02,backend/app/services/pools.py,549,选股池,build_bars,SYNTHETIC_RETURN_CHAIN,build_return_chain_bars as build_bars,SYNTHETIC_RETURN_CHAIN,是,无,test_m671_build_bars_price_domains
+CS-03,backend/app/jobs/intraday_b1.py,157,盘中 B1 扫描,build_bars,SYNTHETIC_RETURN_CHAIN,build_return_chain_bars as build_bars,SYNTHETIC_RETURN_CHAIN,是,无,test_m671_build_bars_price_domains
+CS-04,backend/app/services/research_screen.py,670,研究筛选,build_bars,SYNTHETIC_RETURN_CHAIN,build_return_chain_bars as build_bars,SYNTHETIC_RETURN_CHAIN,是,无,test_m671_build_bars_price_domains
+CS-05,backend/app/jobs/scan_patterns.py,1003,形态扫描,build_bars,SYNTHETIC_RETURN_CHAIN,build_return_chain_bars as build_bars,SYNTHETIC_RETURN_CHAIN,是,无,test_m671_build_bars_price_domains
+CS-06,backend/app/services/stock_phase.py,192,阶段判定,build_bars,SYNTHETIC_RETURN_CHAIN,build_return_chain_bars as build_bars,SYNTHETIC_RETURN_CHAIN,是,无,test_m671_build_bars_price_domains
+CS-07,backend/app/services/trend.py,148,趋势模板,build_bars,SYNTHETIC_RETURN_CHAIN,build_return_chain_bars as build_bars,SYNTHETIC_RETURN_CHAIN,是,无,test_m671_build_bars_price_domains
+CS-08,scripts/backtest_patterns.py,186,回测脚本,build_bars,SYNTHETIC_RETURN_CHAIN,build_return_chain_bars as build_bars,SYNTHETIC_RETURN_CHAIN,是,无（脚本内等价）,test_backtest_warmup（既有）
+CS-09,backend/app/services/patterns.py,1118,内部实现,build_bars（定义处）,SYNTHETIC_RETURN_CHAIN,build_return_chain_bars（新名）+ build_bars（弃用包装）,SYNTHETIC_RETURN_CHAIN,是,旧名仅增加 DeprecationWarning,test_legacy_build_bars_is_deprecated_but_compatible
+CS-10,backend/app/services/patterns.py,1184,流式数组入口,build_bars_from_arrays,SYNTHETIC_RETURN_CHAIN,build_bars_from_arrays（不变）,SYNTHETIC_RETURN_CHAIN,是,无,test_arrays_path_also_marks_synthetic

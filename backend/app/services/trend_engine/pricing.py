@@ -17,7 +17,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from enum import Enum
+from typing import Any, Iterable, Literal
 
 AdjustmentMethod = Literal["FORWARD", "BACKWARD", "NONE", "UNKNOWN"]
 QualityStatus = Literal["OK", "PARTIAL", "UNKNOWN", "INVALID_DATA", "SUSPECT"]
@@ -220,3 +221,194 @@ def adjusted_series_is_continuous(
         return False
     gap = abs(current_adjusted_close / previous_adjusted_close - 1) * 100
     return gap <= tolerance_pct
+
+
+# ======================================================================
+# M6.7.1：价格域元数据、策略与校验（生产消费者统一入口）
+# ======================================================================
+
+
+class PriceDomain(str, Enum):
+    """价格语义。默认必须是 UNKNOWN，不得默认 RAW/QFQ。"""
+
+    RAW = "RAW"
+    VERIFIED_QFQ = "VERIFIED_QFQ"
+    VERIFIED_HFQ = "VERIFIED_HFQ"
+    SYNTHETIC_RETURN_CHAIN = "SYNTHETIC_RETURN_CHAIN"
+    UNKNOWN = "UNKNOWN"
+
+
+SYNTHETIC_DOMAIN = PriceDomain.SYNTHETIC_RETURN_CHAIN
+VERIFIED_DOMAINS = frozenset({PriceDomain.VERIFIED_QFQ, PriceDomain.VERIFIED_HFQ})
+_EXECUTION_FORBIDDEN = frozenset({PriceDomain.VERIFIED_QFQ, PriceDomain.VERIFIED_HFQ, PriceDomain.SYNTHETIC_RETURN_CHAIN})
+
+FACTOR_FIELDS = (
+    "factor_source",
+    "factor_version",
+    "factor_direction",
+    "factor_base_date",
+    "factor_cumulative_rule",
+)
+
+
+class PriceDomainViolation(PriceDomainError):
+    """价格域或元数据不满足消费者要求。"""
+
+
+@dataclass(frozen=True, slots=True)
+class PriceSeriesMetadata:
+    """一条价格序列的身份。缺失字段一律 None，不得用默认值伪造。"""
+
+    price_domain: PriceDomain = PriceDomain.UNKNOWN
+    adjustment_type: AdjustmentMethod = "UNKNOWN"
+    factor_source: str | None = None
+    factor_version: str | None = None
+    factor_direction: str | None = None
+    factor_base_date: date | None = None
+    factor_effective_date: date | None = None
+    factor_cumulative_rule: str | None = None
+    data_revision: str | None = None
+    quality_status: QualityStatus = "UNKNOWN"
+    available_at: datetime | None = None
+    ingested_at: datetime | None = None
+    is_estimated: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class PriceDomainPolicy:
+    """消费者声明：需要什么域、接受什么域、禁止什么组合。"""
+
+    consumer: str
+    required: PriceDomain | None = None
+    accepted: frozenset[PriceDomain] = frozenset({PriceDomain.UNKNOWN})
+    forbidden: frozenset[PriceDomain] = frozenset()
+    missing_data_behavior: str = "REJECT"
+    output_quality_status: str = "UNKNOWN"
+
+    def __post_init__(self) -> None:
+        if self.missing_data_behavior not in {"REJECT", "DEGRADE_WITH_STATUS"}:
+            raise ValueError(f"未知缺失处理策略：{self.missing_data_behavior}")
+
+
+EXECUTION_POLICY = PriceDomainPolicy(
+    consumer="execution",
+    required=PriceDomain.RAW,
+    accepted=frozenset({PriceDomain.RAW}),
+    forbidden=_EXECUTION_FORBIDDEN,
+)
+SIGNAL_POLICY = PriceDomainPolicy(
+    consumer="signal",
+    required=PriceDomain.VERIFIED_QFQ,
+    accepted=frozenset({PriceDomain.VERIFIED_QFQ, PriceDomain.SYNTHETIC_RETURN_CHAIN}),
+    forbidden=frozenset({PriceDomain.RAW}),
+)
+DISPLAY_POLICY = PriceDomainPolicy(
+    consumer="display",
+    accepted=frozenset(PriceDomain),
+    forbidden=frozenset(),
+    missing_data_behavior="DEGRADE_WITH_STATUS",
+)
+
+
+def validate_price_series(metadata: PriceSeriesMetadata) -> dict:
+    """返回结构化校验结果；不抛异常，便于批量审计。"""
+    flags: list[str] = []
+    if not isinstance(metadata.price_domain, PriceDomain):
+        flags.append("PRICE_DOMAIN_INVALID")
+    if metadata.price_domain is PriceDomain.UNKNOWN:
+        flags.append("PRICE_DOMAIN_UNKNOWN")
+    if metadata.price_domain in VERIFIED_DOMAINS:
+        if metadata.adjustment_type not in ("FORWARD", "BACKWARD"):
+            flags.append("ADJUSTMENT_TYPE_MISSING")
+        for name in FACTOR_FIELDS:
+            if not getattr(metadata, name):
+                flags.append(f"{name.upper()}_MISSING")
+        if metadata.quality_status not in ("OK",):
+            flags.append("QUALITY_NOT_OK")
+    if metadata.price_domain is PriceDomain.RAW and metadata.adjustment_type not in ("NONE", "UNKNOWN"):
+        flags.append("RAW_WITH_ADJUSTMENT_TYPE")
+    if metadata.price_domain is PriceDomain.SYNTHETIC_RETURN_CHAIN and metadata.adjustment_type in ("FORWARD", "BACKWARD"):
+        flags.append("SYNTHETIC_CLAIMS_ADJUSTED")
+    return {
+        "valid": not flags,
+        "flags": flags,
+        "price_domain": metadata.price_domain.value,
+        "quality_status": "PARTIAL" if flags else metadata.quality_status,
+    }
+
+
+def require_price_domain(metadata: PriceSeriesMetadata, policy: PriceDomainPolicy) -> None:
+    """消费者入口校验；不满足即抛 `PriceDomainViolation`。"""
+    if metadata.price_domain in policy.forbidden:
+        raise PriceDomainViolation(f"{policy.consumer} 禁止 {metadata.price_domain.value}")
+    if policy.required is not None and metadata.price_domain is not policy.required:
+        if metadata.price_domain not in policy.accepted:
+            raise PriceDomainViolation(
+                f"{policy.consumer} 需要 {policy.required.value}，收到 {metadata.price_domain.value}"
+            )
+    if metadata.price_domain is PriceDomain.UNKNOWN and policy.missing_data_behavior == "REJECT":
+        raise PriceDomainViolation(f"{policy.consumer} 拒绝 UNKNOWN 价格域")
+
+
+def assert_compatible_price_domains(domains: Iterable[PriceDomain]) -> None:
+    """同一计算内不得混用不同价格域（UNKNOWN 视为不可比较）。"""
+    unique = {domain for domain in domains}
+    if PriceDomain.UNKNOWN in unique:
+        raise PriceDomainViolation("存在 UNKNOWN 价格域，禁止参与比较")
+    if len(unique) > 1:
+        raise PriceDomainViolation(f"价格域混用：{sorted(item.value for item in unique)}")
+
+
+def build_verified_adjusted_series(
+    *,
+    raw_prices: list[float],
+    factor: float,
+    metadata: PriceSeriesMetadata,
+) -> list[float]:
+    """只有在验证通过的前/后复权域下才允许构造；否则抛错。"""
+    if metadata.price_domain not in VERIFIED_DOMAINS:
+        raise PriceDomainViolation(
+            f"拒绝构造正式复权序列：domain={metadata.price_domain.value}（只允许 VERIFIED_QFQ/HFQ）"
+        )
+    verdict = validate_price_series(metadata)
+    if not verdict["valid"]:
+        raise PriceDomainViolation(f"因子血缘不完整：{verdict['flags']}")
+    if factor is None or factor <= 0:
+        raise PriceDomainViolation("复权因子缺失或非正")
+    return [price * factor for price in raw_prices]
+
+
+def mark_synthetic_return_chain(metadata: PriceSeriesMetadata) -> PriceSeriesMetadata:
+    """把序列显式标记为合成收益链，并清空一切复权声明。"""
+    return PriceSeriesMetadata(
+        price_domain=PriceDomain.SYNTHETIC_RETURN_CHAIN,
+        adjustment_type="NONE",
+        factor_source=None,
+        factor_version=None,
+        factor_direction=None,
+        factor_base_date=None,
+        factor_effective_date=None,
+        factor_cumulative_rule=None,
+        data_revision=metadata.data_revision,
+        quality_status="PARTIAL",
+        available_at=metadata.available_at,
+        ingested_at=metadata.ingested_at,
+        is_estimated=True,
+    )
+
+
+def describe_price_domain(metadata: PriceSeriesMetadata) -> dict[str, Any]:
+    """供 API / 报告输出：不得把 UNKNOWN 或 synthetic 写成正式前复权。"""
+    return {
+        "price_domain": metadata.price_domain.value,
+        "adjustment_type": metadata.adjustment_type,
+        "display_label": {
+            PriceDomain.RAW.value: "不复权",
+            PriceDomain.VERIFIED_QFQ.value: "前复权（已验证）",
+            PriceDomain.VERIFIED_HFQ.value: "后复权（已验证）",
+            PriceDomain.SYNTHETIC_RETURN_CHAIN.value: "收益链合成（非正式复权）",
+            PriceDomain.UNKNOWN.value: "价格口径未知",
+        }[metadata.price_domain.value],
+        "quality_status": metadata.quality_status,
+        "is_estimated": metadata.is_estimated,
+    }

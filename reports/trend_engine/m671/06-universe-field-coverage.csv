@@ -1,0 +1,13 @@
+field,source_table_or_provider,pit_support,effective_time,available_time,historical_coverage,missing_semantics,backtest_eligible,current_snapshot_fallback
+上市/退市状态,无（stock_basic 无 list_date/status）,否,无,无,N/A,UNKNOWN,否,禁止用「当前池存在」反推历史上市
+ST/*ST,stock_basic.name（当前名称）,否,无,无,N/A,UNKNOWN,否,仅当前展示；historical_usable=False
+停牌,无事件表（当日无日线为间接观察）,否,无,无,N/A,UNKNOWN,否,不得把缺失日补前值
+涨跌停价格/规则,limit_rules（规则推导）,部分,交易日,交易日,规则覆盖,UNKNOWN,否（ST 档位）/是（非 ST 规则）,当前规则可回溯；ST 需历史状态
+历史行业归属,stock_basic.industry（当前）,否,无,无,N/A,UNKNOWN,否,禁止回填历史
+历史概念归属,stock_concept,部分,数据日期,采集日,覆盖自 2025-03-05（M6.7 实测）,UNKNOWN,否,早期日期返回缺失
+历史市值/股本,stock_basic（asof 快照）,否,快照日,采集日,仅快照,UNKNOWN,否,按股价缩放仅用于当前展示
+证券类型/交易板块,代码前缀规则,是,交易日,交易日,全历史,OK,是,规则稳定；代码变更除外
+历史指数/板块成分,sector_member（导入快照 + manifest 闸门）,部分,导入区间,导入时间,约 60 交易日（M6.7 实测，未重测）,UNKNOWN,否,超出区间不返回，不伪造
+IPO/重新上市/退市整理期,无,否,无,无,N/A,UNKNOWN,否,仅枚举占位
+代码变更/合并,无映射表,否,无,无,N/A,UNKNOWN,否,建议使用稳定 security_id
+退市证券保留,无退市名单历史,否,无,无,N/A,UNKNOWN,否,新增 universe.excluded 保留证据，不静默丢弃

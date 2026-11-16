@@ -1,0 +1,14 @@
+consumer_id,file,line,universe_source,pit_basis,current_snapshot_dependency,survivorship_risk,notes
+UC-01,backend/app/services/pools.py,159-183,rps_daily(target) ∩ stock_daily;StockBasic 仅 outer join 取名字/行业,交易日横截面（rps_daily 当日行）,行业名来自当前 stock_basic,中,历史日期依赖当日 rps_daily 是否被扫描过
+UC-02,backend/app/services/research_screen.py,670,stock_daily 窗口行 + stock_basic 行业过滤,按查询窗口读日线,行业分类为当前值,中,无历史行业成分
+UC-03,backend/app/jobs/scan_patterns.py,1003,stock_daily 指定交易日全市场行,当日行情,代码集合来自当日日线,低,不看 stock_basic 当前池
+UC-04,backend/app/jobs/intraday_b1.py,157,盘中快照 + 历史日线,当日实时,无,低,仅盘中信号
+UC-05,backend/app/api/stock.py,667,单只代码,请求代码,无,无,个股详情
+UC-06,backend/app/services/stock_phase.py,192,单只代码历史日线,历史,无,无,阶段判定
+UC-07,backend/app/services/trend.py,148,调用方传入代码集合,调用方决定,取决于调用方,中,趋势模板自身不建池
+UC-08,scripts/backtest_patterns.py,1949,stock_daily 历史全量,历史日线,无（不用 stock_basic 过滤）,低-中,回测按当日有行即纳入
+UC-09,backend/app/services/trend_engine/sector_strength.py,167,stock_daily + sector_member,target 日横截面,行业/板块成员为导入快照,中-高,广度有 manifest 完整性闸门；成员覆盖仅约 60 交易日（M6.7 实测，未重测）
+UC-10,backend/app/jobs/scan_rps.py,104-260,stock_daily(target) + 覆盖率闸,当日,pool_count 用前 20 交易日中位数估计,低,历史回补用估计池，不拿当前池卡历史
+UC-11,backend/app/jobs/collect_universe.py,—,建池接口（iFinD 选股）返回全 A 当前快照,当前,是,高,stock_universe 为当前快照，不含历史成分/退市股
+UC-12,backend/app/services/limit_rules.py,127,stock_basic.name（当前名称）判断 ST,无历史,是,高,仅能识别当前 ST；历史 ST 不可还原
+UC-13,backend/app/services/trend_engine/universe.py,全文件,新增 build_historical_universe 契约（未接线生产）,需要 known_at + 状态事件,否,由证据驱动,无数据时 unknown 集合保留，不静默丢弃

@@ -19,6 +19,7 @@
 
 import logging
 import math
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
@@ -1023,7 +1024,13 @@ T_BUY_TIER_SCORE = {"深B": 0.0, "★B": 10.0, "双B": 20.0}
 
 @dataclass(slots=True)
 class Bars:
-    """一只票的日线序列，价格**已前复权**、按交易日升序。"""
+    """一只票的日线序列，按交易日升序。
+
+    ⚠️ M6.7.1 起明确：本结构的价格是**收益链合成序列**
+    （`SYNTHETIC_RETURN_CHAIN`），由不复权 OHLC + `pct_chg` 复利推导，
+    **不是**由复权因子验证得到的正式前复权。展示与报告不得把它写成「前复权」。
+    需要正式复权价时请走 `trend_engine.pricing` 的 `VERIFIED_QFQ/HFQ` 通道。
+    """
 
     dates: list[date]
     open: np.ndarray
@@ -1038,6 +1045,10 @@ class Bars:
     #: 扫描与回测会传（见 `scan_patterns` / `scripts.backtest_patterns`）。不传时
     #: 依赖代码的判据会退化成「只按非代码条件判」，所以**能传就要传**。
     code: str = ""
+    #: 价格域标识（M6.7.1）。本结构的构造器只会产生合成收益链。
+    price_domain: str = "SYNTHETIC_RETURN_CHAIN"
+    #: 价格域元数据（因子来源/版本/方向/基准日等）。合成链一律为空。
+    price_metadata: dict | None = None
 
     def __len__(self) -> int:
         return int(self.close.size)
@@ -1104,8 +1115,12 @@ def usable_bar(bar: dict) -> bool:
     return all(bar.get(field) is not None for field in BAR_REQUIRED_FIELDS)
 
 
-def build_bars(records: list[dict], code: str = "") -> Bars:
-    """把一只票的**不复权**日线记录转成前复权序列。
+def build_return_chain_bars(records: list[dict], code: str = "") -> Bars:
+    """把一只票的不复权日线记录转成**收益链合成序列**（非正式前复权）。
+
+    ⚠️ M6.7.1：返回的 `Bars.price_domain` 恒为 `SYNTHETIC_RETURN_CHAIN`。
+    它由 `pct_chg` 复利推导，没有复权因子血缘，**不得**用于声称「已验证前复权」
+    的场景，也不得进入执行价格路径。
 
     `records` 必须按交易日升序，每项含 `date / open / high / low / close /
     volume / amount / pct_chg`（值为 None 的请调用方先过滤掉）。
@@ -1150,6 +1165,20 @@ def build_bars(records: list[dict], code: str = "") -> Bars:
         pct_chg=[float(r["pct_chg"] or 0.0) for r in records],
         code=code,
     )
+
+
+def build_bars(records: list[dict], code: str = "") -> Bars:
+    """**已弃用**（M6.7.1）：旧名，等价于 `build_return_chain_bars`。
+
+    保留它只为兼容外部/历史调用；新代码请使用 `build_return_chain_bars`，
+    并注意返回值是 `SYNTHETIC_RETURN_CHAIN`，不是正式前复权。
+    """
+    warnings.warn(
+        "build_bars 已弃用：请改用 build_return_chain_bars（返回 SYNTHETIC_RETURN_CHAIN）",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return build_return_chain_bars(records, code)
 
 
 def build_bars_from_arrays(
@@ -1201,6 +1230,16 @@ def build_bars_from_arrays(
         amount=np.asarray(amount, dtype=float),
         pct_chg=pct,
         code=code,
+        price_domain="SYNTHETIC_RETURN_CHAIN",
+        price_metadata={
+            "price_domain": "SYNTHETIC_RETURN_CHAIN",
+            "adjustment_type": "NONE",
+            "factor_source": None,
+            "factor_version": None,
+            "is_estimated": True,
+            "quality_status": "PARTIAL",
+            "note": "由不复权 OHLC + pct_chg 复利合成，非正式前复权",
+        },
     )
 
 

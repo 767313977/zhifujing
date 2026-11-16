@@ -45,7 +45,7 @@ from app.services.patterns import (
     MIN_SCORE,
     PATTERNS,
     _volume_engulf as _detect_volume_engulf,
-    build_bars,
+    build_return_chain_bars as build_bars,
     is_st,
 )
 from app.services.usage import QuotaLevel, level_label, quota_level
