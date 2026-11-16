@@ -1,0 +1,16 @@
+scenario,type,control,test,result
+API 缓存键碰撞,security,五维键（endpoint/code/date/mode/timezone）,test_cache_keys_do_not_collide,PASS
+日期极值,security,raw display 允许但 formal=false,test_extreme_dates,PASS
+timezone 混淆,security,键含 timezone,test_timezone_confusion,PASS
+manifest traversal,security,拒绝 ..,test_manifest_path_traversal,PASS
+provider 授权绕过,security,purpose/dataset/storage 检查,test_provider_authorization_bypass,PASS
+预检保护名单绕过,security,名称检查先于 env,test_preflight_protected_names,PASS
+并发缓存键,concurrency,线程安全纯函数,test_concurrent_cache_key_builds,PASS
+artifact 并发写,concurrency,路径级写锁 + 原子替换,test_concurrent_artifact_writes,PASS
+SQLite 并发写,concurrency,WAL + busy_timeout（B8）,test_05_multi_connection,PASS
+写入中断,fault,_atomic_write 失败删除,test_attack_11,PASS
+sidecar 缺失/损坏,fault,verify flags,test_attack_5/6,PASS
+性能 gateway,performance,5k 次 <3s,test_performance_smoke,PASS
+性能 cache key,performance,5k 次 <3s,test_performance_smoke,PASS
+性能 status,performance,10k 次 <3s,test_performance_smoke,PASS
+partial response/timeout,N/A,内部纯函数无网络,无,NOT_APPLICABLE

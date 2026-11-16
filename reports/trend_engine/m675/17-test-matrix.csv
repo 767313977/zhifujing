@@ -1,0 +1,12 @@
+batch,command,scope,result,notes
+M6.7.5 定向,pytest -k m675,112 项,PASS,
+M6.7.4,pytest -k m674,125 项,PASS,全量覆盖
+M6.7.3,pytest -k m673,62 项,PASS,全量覆盖
+M6.7.2,pytest -k m672,110 项,PASS,全量覆盖
+M6.7.1,pytest -k m671,110 项,PASS,全量覆盖
+M6.x,test_trend_m6*,179 项,PASS,全量覆盖
+后端全量,pytest tests,2427 passed / 4 skipped,PASS,409.82s
+Ruff,ruff check backend/app/services backend/app/api tests scripts preflight,全部,PASS,All checks passed
+mypy,无,NOT_RUN,NOT_RUN,未安装
+模型不变性,test_m675_model_invariance,4 项,PASS,11 文件 UNCHANGED
+安全/并发/性能,test_m675_api_security_chaos,9 项,PASS,BASELINE_UNAVAILABLE

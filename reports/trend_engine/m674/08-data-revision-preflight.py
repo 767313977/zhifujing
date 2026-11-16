@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sqlite3
@@ -28,28 +29,92 @@ FORBIDDEN_NAMES = {
 FORBIDDEN_PATH_PARTS = {"m64_staging", "staging", "research"}
 
 #: 允许的 disposable 标识（文件名/父目录）。
-DISPOSABLE_MARKERS = ("m674", "disposable", "pytest", "tmp")
+DISPOSABLE_MARKERS = ("m674", "m675", "disposable", "pytest", "tmp")
 
 REQUIRED_TABLES = ("data_revision", "data_revision_meta")
+
+#: 四个原始研究库的默认位置（用于 schema 指纹识别「复制后伪装」）。
+PROTECTED_DB_PATHS = (
+    "backend/data/b1_research.db",
+    "backend/data/history.db",
+    "backend/data/b2_final_snapshot.db",
+    "backend/data/fupan.db",
+)
 
 
 class PreflightRejected(RuntimeError):
     """路径不在允许范围内。"""
 
 
-def assert_disposable(path: Path) -> Path:
-    """拒绝四个原始库、既有 staging 与任何未显式标记的库。"""
-    resolved = Path(path).expanduser().resolve()
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest().upper()
+
+
+def schema_fingerprint(path: Path) -> str:
+    """表名 + 列定义指纹；用于识别复制后的原始库。只读。"""
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        rows = []
+        tables = [
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            )
+        ]
+        for table in tables:
+            columns = [f"{row[1]}:{row[2]}" for row in connection.execute(f"PRAGMA table_info('{table}')")]
+            rows.append(f"{table}({','.join(columns)})")
+        digest = hashlib.sha256("|".join(rows).encode("utf-8")).hexdigest().upper()
+        return digest
+    finally:
+        connection.close()
+
+
+def _protected_fingerprints(root: Path) -> dict[str, str]:
+    fingerprints: dict[str, str] = {}
+    for relative in PROTECTED_DB_PATHS:
+        path = root / relative
+        if path.exists():
+            try:
+                fingerprints[relative] = schema_fingerprint(path)
+            except sqlite3.Error:
+                continue
+    return fingerprints
+
+
+def assert_disposable(path: Path, *, root: Path | None = None) -> Path:
+    """拒绝四个原始库、既有 staging、symlink/硬链接、URI 与未知身份。"""
+    raw = str(path)
+    if raw.startswith("file:"):
+        raise PreflightRejected("拒绝：不接受 SQLite URI 字符串，请传真实文件路径")
+    candidate = Path(path).expanduser()
+    if any(part == ".." for part in candidate.parts):
+        raise PreflightRejected("拒绝：路径包含 ..")
+    resolved = candidate.resolve()
     if resolved.name in FORBIDDEN_NAMES:
         raise PreflightRejected(f"拒绝：{resolved.name} 是受保护研究库")
+    for part in (candidate, *candidate.parents):
+        if part.exists() and part.is_symlink():
+            raise PreflightRejected(f"拒绝：路径含 symlink：{part}")
+    if resolved.exists():
+        stat = resolved.stat()
+        if stat.st_nlink > 1:
+            raise PreflightRejected("拒绝：路径是硬链接（可能伪装原始库）")
+        fingerprints = _protected_fingerprints(root or Path.cwd())
+        if fingerprints and schema_fingerprint(resolved) in fingerprints.values():
+            raise PreflightRejected("拒绝：schema 指纹与受保护研究库一致（疑似复制伪装）")
     parts = {part.lower() for part in resolved.parts}
     if parts & FORBIDDEN_PATH_PARTS:
         raise PreflightRejected("拒绝：路径位于既有 staging/研究目录")
-    if os.environ.get("M674_DISPOSABLE_DB") == "1":
+    if os.environ.get("M674_DISPOSABLE_DB") == "1" or os.environ.get("M675_DISPOSABLE_DB") == "1":
         return resolved
     haystack = "|".join(part.lower() for part in resolved.parts)
     if not any(marker in haystack for marker in DISPOSABLE_MARKERS):
-        raise PreflightRejected("拒绝：未标记为 disposable（文件名/目录需含 m674/disposable/tmp）")
+        raise PreflightRejected("拒绝：未标记为 disposable（文件名/目录需含 m674/m675/disposable/tmp）")
     return resolved
 
 
