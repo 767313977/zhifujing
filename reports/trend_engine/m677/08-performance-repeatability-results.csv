@@ -1,0 +1,13 @@
+benchmark,sessions,median_of_medians_ms,mad_of_medians_ms,cv_across_sessions,min_p95_ms,max_p95_ms,max_p95_over_p50,status
+shadow_evaluate_156,5,0.0104,0.0008,0.0769,0.0087,0.0211,1.688,STABLE
+cache_identity,5,0.0073,0.0002,0.0274,0.0082,0.0146,1.896,STABLE
+cache_hit,5,0.0002,0.0,0.0,0.0002,0.0003,1.5,STABLE
+cache_miss,5,0.0002,0.0,0.0,0.0002,0.0002,2.0,STABLE
+scheduler_cycle,5,45.5166,0.8558,0.0188,60.363,144.7103,3.163,INCONCLUSIVE
+scheduler_recovery_scan,5,0.3362,0.0165,0.0491,0.4306,1.5683,3.487,INCONCLUSIVE
+ledger_register,5,14.028,0.44525,0.0317,17.9641,21.9818,1.593,STABLE
+ledger_verify,5,0.33695,0.0127,0.0377,0.5208,1.6647,4.94,INCONCLUSIVE
+hmac_sign,5,0.003,0.0001,0.0333,0.0025,0.0038,1.267,STABLE
+hmac_verify,5,0.0032,0.0003,0.0937,0.0033,0.004,1.32,STABLE
+status_mapping,5,0.0366,0.0021,0.0574,0.0388,0.0703,1.857,STABLE
+cli_typed_result,5,0.0047,0.0001,0.0213,0.0035,0.0078,1.66,STABLE
