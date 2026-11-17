@@ -1,0 +1,4 @@
+script,prior_classification,root_cause,new_classification,reason_code,evidence
+prod_readonly_audit.py,unknown,启发式规则未覆盖 prod_ 前缀,diagnostics_audit,READONLY_PRODUCTION_AUDIT,只读审计备份副本；CI allowlist
+rescan_patterns.py,unknown,派生重扫未命中 collect_/scan_ 规则,data_ingestion,DERIVED_RESCAN,按现规则重扫历史形态并写派生表
+ifind_skill.py,unknown,供应商封装未命中规则,data_ingestion,PROVIDER_TOOL_WRAPPER,iFinD 技能封装/采集入口
