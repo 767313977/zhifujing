@@ -1,0 +1,21 @@
+item,required_property,evidence,status
+API response body,不被 shadow/cache 改写,"B5 test_response_and_headers_unchanged_when_enabled；B12 test_24_response_equality",PASS
+API status code,不改变,"同上（三元组比较）",PASS
+API headers,不新增/不删除,"同上",PASS
+API endpoint 集合,不增删（盘点外 4 个 runtime 探活除外）,"B5 test_runtime_routes_are_covered_and_drift_is_detected",PASS
+feature flags 默认关闭,"空 env / 0 / false 均为关闭","B13 test_all_feature_flags_default_off",PASS
+Gateway enforcement,仍 shadow-only,"B5：中间件不短路、不抛错；无 enforcement 代码",PASS
+CLI legacy 行为,未接 allowlist 的脚本不变,"B8 test_legacy_mode_unchanged_without_flag；119 个脚本未改",PASS
+CLI allowlist,仅 4 个只读审计脚本 + 2 个 M675 既有,"B8 08-cli-opt-in-migration-matrix.csv",PASS
+M675_EXIT_CODES,两个 backtest CLI 仍可用,"B8 source check + 既有测试",PASS
+scheduler 生产配置,"backend/app/jobs/scheduler.py 未修改","git diff 087d709..HEAD -- backend/app/jobs/scheduler.py 为空",PASS
+scheduler 持久化,仅 disposable DB，"B3 测试全部 tmp_path；无现有库连接",PASS
+artifact 默认验证,无 key 时仍 SHA256,"M6.7.5 既有测试 + B9 未改 verify_artifact 默认逻辑",PASS
+artifact 旧文件读取,不迁移、不重签,"B9 未触碰既有 artifact 文件",PASS
+cache key namespace,旧键不会命中新键,"B6 legacy value/schema mismatch tests",PASS
+health 缓存,revision 缺失时仍关闭跨请求,"B7 test_trap_key_disabled_without_revision",PASS
+status 常量,未删除/未重命名,"B10 只读聚合 + 兼容测试",PASS
+模型公式/参数/样本,未改动,"B15 11 文件 SHA 与 ae9f7a8 对比",PASS
+四个原始库,未写入,"B0 before / B15 after 哈希",PASS
+M6.4 staging,16/16 未变,"B0 / B15 哈希",PASS
+公开 API 默认行为,未改变,"上述组合证据",PASS

@@ -1,0 +1,26 @@
+scenario_id,scenario,layers_covered,expected_behavior,test_name,result
+01,RAW historical API,api_shadow+gateway+status,ALLOWED / pit_verified=false / formal=false,test_01_raw_historical_api_is_allowed_but_not_pit,PASS
+02,CURRENT snapshot API,api_shadow+gateway,ALLOWED / as_of=null,test_02_current_snapshot_api,PASS
+03,PIT request missing revision,gateway,PIT_REVISION/BLOCKED,test_03_pit_missing_revision_blocked,PASS
+04,PIT request missing known_at,gateway,PIT_KNOWN_AT/BLOCKED,test_04_pit_missing_known_at_blocked,PASS
+05,cache hit,cache_identity+envelope,valid=true 且值一致,test_05_cache_hit,PASS
+06,cache miss,cache_identity+envelope,valid=false 且不返回旧值,test_06_cache_miss,PASS
+07,revision change,cache_identity,键变化,test_07_revision_change_changes_namespace,PASS
+08,cache invalidation,api_cache_admin,缓存被清空,test_08_cache_invalidation,PASS
+09,scheduler retry,scheduler_persistence,attempt+1 且上下文不变,test_09_scheduler_retry_preserves_context,PASS
+10,scheduler worker crash,scheduler_recovery,stale RUNNING -> RETRY_WAIT,test_10_worker_crash_recovery,PASS
+11,duplicate enqueue,scheduler_persistence,同一 job_id / created=false,test_11_duplicate_enqueue_single_job,PASS
+12,CLI exit code,cli_contract,0/4/6 正确,test_12_cli_typed_exit_codes,PASS
+13,artifact tamper,artifact_manifest,ARTIFACT_CONTENT_MISMATCH,test_13_artifact_tamper_detected,PASS
+14,artifact replay,artifact_ledger,replay=true / ALREADY_ACCEPTED,test_14_artifact_replay_detected,PASS
+15,key rotation,key_provider,旧 key 可验证 / 新 key active,test_15_key_rotation_keeps_old_verifiable,PASS
+16,key revocation,key_provider,KeyRevoked,test_16_key_revocation_rejected,PASS
+17,ledger unavailable,artifact_ledger,LedgerUnavailable,test_17_ledger_unavailable,PASS
+18,status unknown,status_registry,UnknownStatus / 不为 0,test_18_unknown_status_fails_closed,PASS
+19,timeout,scheduler_persistence,RETRY_WAIT / last_error_code=TIMEOUT,test_19_timeout_goes_retry_wait,PASS
+20,cancellation,scheduler_persistence,SCHEDULED->CANCELLED / RUNNING 只置请求位,test_20_cancellation,PASS
+21,concurrent request,api_shadow+status,diagnostic_id 一致,test_21_concurrent_shadow_requests_consistent,PASS
+22,database lock,scheduler_persistence,StoreBusy（不返回成功）,test_22_database_lock_is_explicit,PASS
+23,diagnostic sink failure,api_shadow,响应不变 / 异常隔离,test_23_diagnostic_sink_failure_isolated,PASS
+24,response equality,api_shadow,三元组完全相等,test_24_response_equality,PASS
+FULL,full chain synthetic,all,synthetic 全链路通过（非 G3/G9 证据）,test_full_chain_synthetic,PASS
