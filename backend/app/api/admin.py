@@ -38,6 +38,7 @@ from app.schemas import (
 )
 from app.services import auth
 from app.services.auth import require_admin
+from app.services.trend_engine import api_cache_runtime as api_cache
 from app.services.usage import quota_status
 from app.sources.ifind import IfindError
 from app.timeutil import now_cn, today_cn
@@ -85,14 +86,24 @@ def _coverage(session: Session, model, label: str) -> TableCoverage:
 # 都会请求。这些数字一天最多变一次，缓存 10 分钟足够；`data_days` 与最新日期仍实时查
 # （都走索引，很便宜）。
 _COVERAGE_TTL = timedelta(minutes=10)
-_coverage_cache: tuple[datetime, list[TableCoverage]] | None = None
+#: M6.7.6 B6：缓存键走 HistoricalApiCacheIdentity（current snapshot，无历史维度）。
+_COVERAGE_KEY = api_cache.display_cache_key(
+    "admin.coverage_all", {"tables": "index,limit,lhb,sector,concept,stock,sentiment"}
+)
+_coverage_cache: tuple[datetime, dict] | None = None
 
 
 def _coverage_all(session: Session) -> list[TableCoverage]:
     global _coverage_cache
     now = datetime.now()
     if _coverage_cache is not None and now - _coverage_cache[0] < _COVERAGE_TTL:
-        return _coverage_cache[1]
+        valid, cached = api_cache.unwrap_cache_value(
+            _coverage_cache[1],
+            key=_COVERAGE_KEY,
+            query_mode=api_cache.CURRENT_SNAPSHOT_ONLY,
+        )
+        if valid:
+            return cached
     rows = [
         _coverage(session, IndexDaily, "指数日线"),
         _coverage(session, LimitPool, "涨停三池"),
@@ -102,7 +113,12 @@ def _coverage_all(session: Session) -> list[TableCoverage]:
         _coverage(session, StockDaily, "个股日线"),
         _coverage(session, MarketSentiment, "情绪指标"),
     ]
-    _coverage_cache = (now, rows)
+    _coverage_cache = (
+        now,
+        api_cache.wrap_cache_value(
+            _COVERAGE_KEY, rows, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+        ),
+    )
     return rows
 
 

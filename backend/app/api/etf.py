@@ -31,6 +31,7 @@ from app.schemas import (
     EtfTrackStatsOut,
 )
 from app.services import etf_category, etf_screen, etf_track
+from app.services.trend_engine import api_cache_runtime as api_cache
 from app.sources.ifind import normalize_code
 
 router = APIRouter(prefix="/api/etf", tags=["ETF"])
@@ -42,19 +43,27 @@ MAX_LIMIT = 500
 #: 最新份额日**，所以换参数会重算、数据更新会自动失效，不会读到隔夜旧数。
 _TRACK_TTL = timedelta(minutes=10)
 _TRACK_CACHE_MAX = 64
-_track_cache: dict[tuple, tuple[datetime, object]] = {}
+_track_cache: dict[str, tuple[datetime, object]] = {}
 _track_lock = threading.Lock()
 
 
-def _cached(key: tuple, build):
+def _cached(key: str, build):
+    """M6.7.6 B6：值统一走带 schema 信封；旧格式/键不符一律当 miss。"""
     now = datetime.now()
     with _track_lock:
         hit = _track_cache.get(key)
         if hit is not None and now - hit[0] < _TRACK_TTL:
-            return hit[1]
+            valid, value = api_cache.unwrap_cache_value(
+                hit[1], key=key, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+            )
+            if valid:
+                return value
     value = build()
+    wrapped = api_cache.wrap_cache_value(
+        key, value, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+    )
     with _track_lock:
-        _track_cache[key] = (now, value)
+        _track_cache[key] = (now, wrapped)
         if len(_track_cache) > _TRACK_CACHE_MAX:
             oldest = min(_track_cache, key=lambda item: _track_cache[item][0])
             _track_cache.pop(oldest, None)
@@ -144,7 +153,11 @@ def track(
     share_day = session.scalar(select(func.max(EtfShare.trade_date)))
     if bar_day is None:
         raise HTTPException(status_code=404, detail="还没有 ETF 日线")
-    key = ("etf_track", bar_day, share_day, preset, top, hold, days)
+    key = api_cache.display_cache_key(
+        "etf.track",
+        {"preset": preset, "top": top, "hold": hold, "days": days},
+        dataset_fingerprint=f"{bar_day}|{share_day}",
+    )
     data = _cached(
         key, lambda: etf_track.track(session, preset=preset, top=top, hold=hold, days=days)
     )

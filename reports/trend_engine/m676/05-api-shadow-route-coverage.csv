@@ -1,0 +1,157 @@
+endpoint_id,method,route,classification,runtime_registered,shadow_status_without_query,shadow_flags_without_query,formal_report_allowed,note
+admin.status,GET,/status,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+admin.kline_recent,POST,/kline/recent,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+admin.patterns_scan,POST,/patterns/scan,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+admin.backfill,POST,/backfill,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+admin.list_invites,GET,/invites,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+admin.create_invites,POST,/invites,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+admin.delete_invite,DELETE,/invites/{code},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+admin.list_users,GET,/users,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+admin.reset_password,POST,/users/{user_id}/reset-password,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+admin.set_disabled,POST,/users/{user_id}/disabled,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+analysis.resolve,GET,/resolve,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+analysis.lookup,GET,/lookup,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+analysis.create_snapshot,POST,/snapshots,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+analysis.list_snapshots,GET,/snapshots,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+analysis.delete_snapshot,DELETE,/snapshots/{snap_id},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+anomaly_map.anomaly_map,GET,/anomaly-map,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+anomaly_map.industry_stocks,GET,/anomaly-map/industry,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+auction.auction_list,GET,/auction,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+auction.auction_anomaly_view,GET,/auction/anomaly,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+auction.auction_boards,GET,/auction/boards,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+auth.register,POST,/register,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+auth.login,POST,/login,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+auth.logout,POST,/logout,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+auth.me,GET,/me,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+auth.change_password,PUT,/password,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+cb.screen,GET,/screen,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+cb.radar,GET,/radar,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+cb.by_stock,GET,/by-stock/{stock_code},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+cb.detail,GET,/{bond_code},HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+etf.screen,GET,/screen,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+etf.categories,GET,/categories,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+etf.track,GET,/track,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+etf.related,GET,/related,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+etf.detail,GET,/{code},HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+funds.overview,GET,/overview,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+funds.series,GET,/series,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+funds.futures_series,GET,/futures-series,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+funds.etf_flows,GET,/etf,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+funds.etf_industry,GET,/etf-industry,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+funds.institutions,GET,/institutions,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+funds.dde_board,GET,/dde,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+journal.list_trades,GET,,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+journal.create_trade,POST,,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+journal.update_trade,PUT,/{trade_id},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+journal.delete_trade,DELETE,/{trade_id},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+journal.create_t,POST,/{trade_id}/t,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+journal.update_t,PUT,/t/{t_id},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+journal.delete_t,DELETE,/t/{t_id},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+journal.trade_stats,GET,/stats,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+journal.suggest_reason,GET,/suggest,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+limit.limit_pool,GET,/limit/pool,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+limit.ladder_board,GET,/limit/ladder-board,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+limit.lhb_list,GET,/lhb,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+limit.limit_themes,GET,/limit/themes,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+limit.promotion,GET,/limit/promotion,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+limit.promotion_funnel_dates,GET,/limit/promotion-funnel/dates,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+limit.promotion_funnel,GET,/limit/promotion-funnel,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+market.overview,GET,/overview,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+market.sentiment_series,GET,/sentiment,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.fear_greed,GET,/fear-greed,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.breadth,GET,/breadth,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.relay_temperature,GET,/relay-temp,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.futures_basis,GET,/futures-basis,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.erp,GET,/erp,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.nh_nl,GET,/nh-nl,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.volume_obv,GET,/obv,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.etf_net_subscription,GET,/etf-net-subscription,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.margin_leverage_temp,GET,/margin-temp,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.industry_breadth_api,GET,/industry-breadth,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.northbound_activity,GET,/northbound-activity,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.volatility_index,GET,/volatility,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.available_dates,GET,/dates,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.index_history,GET,/index-history,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+market.advance_decline,GET,/advance-decline,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+note.note_summary,GET,/summary,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+note.get_note,GET,/{trade_date},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+note.save_note,PUT,/{trade_date},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+patterns.catalog,GET,/catalog,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+patterns.preview,GET,/preview,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+patterns.hits,GET,/hits,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+patterns.track,GET,/track,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+patterns.standing,GET,/standing,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+patterns.scorecard,GET,/scorecard,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+patterns.action_summary,GET,/action-summary,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+patterns.track_detail,GET,/track/detail,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+patterns.summary,GET,/summary,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+plans.list_plans,GET,,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+plans.suggestions,GET,/suggestions,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+plans.create_from_signal,POST,/from-signal,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+plans.plan_stats,GET,/stats,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+plans.create_plan,POST,,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+plans.update_plan,PUT,/{plan_id},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+plans.execute_plan,POST,/{plan_id}/execute,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+plans.set_plan_status,PUT,/{plan_id}/status,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+plans.delete_plan,DELETE,/{plan_id},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+pools.rps,GET,/rps,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+pools.first_board,GET,/first-board,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+pools.first_board_track,GET,/first-board/track,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+pools.sector_rps,GET,/sector-rps,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+pools.sector_rps_members,GET,/sector-rps/members,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+pools.sector_rps_track,GET,/sector-rps/track,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+pools.sector_stock,GET,/sector-stock,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+pools.sector_stock_track,GET,/sector-stock/track,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+pools.rps_track,GET,/rps/track,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+positions.list_positions,GET,,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+positions.create_position,POST,,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+positions.create_from_plan,POST,/from-plan/{plan_id},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+positions.update_position,PUT,/{position_id},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+positions.delete_position,DELETE,/{position_id},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+premarket.summary,GET,/summary,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+quality.overview,GET,/overview,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+quality.egress,GET,/egress,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+quality.timeline,GET,/timeline,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+research.workbench,GET,/workbench,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+research.meta,GET,/meta,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+research.trend,GET,/trend,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+research.low_start,GET,/low-start,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+research.sector_state,GET,/sector-state,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+risk.get_pref,GET,/pref,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+risk.save_pref,PUT,/pref,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+risk.get_status,GET,/status,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+sector.ranking,GET,/ranking,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.series,GET,/series,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.heat,GET,/heat,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.rotation,GET,/rotation,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.rotation_leaders,GET,/rotation/leaders,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.fund_flow,GET,/fund-flow,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.fund_flow_history,GET,/fund-flow/history,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.fund_flow_matrix,GET,/fund-flow/matrix,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.compare,GET,/compare,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.members,GET,/members,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.theme_search,GET,/theme-search,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+sector.resonance,GET,/resonance,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+stock.risk_badges,GET,/risk-badges,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.profile,GET,/{code},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.daily,GET,/{code}/daily,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.dde,GET,/{code}/dde,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.chips,GET,/{code}/chips,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.trap_check,GET,/{code}/trap,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.news,GET,/{code}/news,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.notices,GET,/{code}/notices,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.reports,GET,/{code}/reports,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.unlock,GET,/{code}/unlock,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.themes,GET,/{code}/themes,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.limit_history,GET,/{code}/limit-history,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.stock_lhb,GET,/{code}/lhb,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+stock.stock_research_context_view,GET,/{code}/research-context,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+stock.sync,POST,/{code}/sync,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+themes.board,GET,/board,HISTORICAL_RAW_DISPLAY,yes,BLOCKED,,False,需请求携带日期参数才进入 RAW 评估
+valuation.summary,GET,,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+valuation.one,GET,/{code},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+watchlist.list_watchlist,GET,,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+watchlist.add_watchlist,POST,,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+watchlist.update_watchlist,PATCH,/{code},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+watchlist.remove_watchlist,DELETE,/{code},CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot
+watchlist.sync_watchlist,POST,/sync,CURRENT_SNAPSHOT_ONLY,yes,ALLOWED,,False,current snapshot

@@ -362,6 +362,14 @@ async def cache_headers(request: Request, call_next):
     return response
 
 
+# M6.7.6 B5：HistoricalReadGateway shadow 诊断（`M676_API_GATEWAY_SHADOW=1` 才启用）。
+# 纯 ASGI 中间件：先让业务响应完整发出，再评估策略写诊断；不修改 body/headers/status，
+# 默认关闭时只多一次环境变量判断。
+from app.api.shadow_gateway import GatewayShadowMiddleware  # noqa: E402
+
+app.add_middleware(GatewayShadowMiddleware)
+
+
 app.include_router(auth_api.router)
 app.include_router(premarket.router)
 app.include_router(market.router)

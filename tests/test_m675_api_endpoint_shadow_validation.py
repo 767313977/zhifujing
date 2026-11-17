@@ -64,12 +64,25 @@ def test_current_snapshot_endpoints_without_date_are_allowed() -> None:
         assert payload["status"] == gw.STATUS_ALLOWED
 
 
-def test_api_layer_does_not_import_gateway_yet() -> None:
-    """B5 是 shadow：API 尚未接线，确保没有意外改变响应。"""
+def test_api_layer_gateway_wiring_is_shadow_only() -> None:
+    """M6.7.6：只有 shadow 中间件可以引用 Gateway，且不得启用 enforcement。
+
+    M6.7.5 的“API 零引用”断言已被本轮的 shadow runtime 接线取代；保留更严格的
+    守卫：除 `shadow_gateway.py` 外任何 API 模块不得引用 gateway / context，
+    且 shadow 模块不得调用 `require_read_allowed`（即不能拦截请求）。
+    """
+    allowed = {"shadow_gateway.py"}
     for path in (ROOT / "backend/app/api").glob("*.py"):
+        if path.name in allowed:
+            continue
         source = path.read_text(encoding="utf-8")
         assert "historical_read_gateway" not in source
         assert "HistoricalReadContext" not in source
+
+    shadow = (ROOT / "backend/app/api/shadow_gateway.py").read_text(encoding="utf-8")
+    assert "require_read_allowed" not in shadow
+    assert "api_gateway_shadow_enabled" in shadow
+    assert "response_changed" in shadow
 
 
 def test_endpoint_ids_are_unique() -> None:

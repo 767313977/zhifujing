@@ -56,6 +56,7 @@ from app.services.patterns import (
 from app.services.stock_meta import industries_of, sectors_of
 from app.services.stock_phase import load_oversold, load_phases
 from app.services.trend_engine.cache_identity import synthetic_key_parts
+from app.services.trend_engine import api_cache_runtime as api_cache
 from app.sources.base import chunked
 
 router = APIRouter(prefix="/api/patterns", tags=["patterns"])
@@ -131,6 +132,34 @@ _TRACK_CACHE_MAX = 32
 #: M6.7.2：形态跟踪缓存的价格域/算法/PIT 身份（进键，防跨版本命中）。
 _TRACK_IDENTITY = synthetic_key_parts("pattern_track", "pattern-track-1")
 _TREND_IDENTITY = synthetic_key_parts("pattern_trend", "trend-v1")
+
+
+def _track_cache_key(endpoint: str, params: dict, version: tuple) -> str:
+    """M6.7.6 B6：展示缓存键统一走 HistoricalApiCacheIdentity。
+
+    数据版本（最新命中日 / 最新日线日）作为 dataset fingerprint 进入键，
+    **不冒充** data_revision；current snapshot 与历史模式不共享键。
+    """
+    fingerprint = "|".join("" if part is None else str(part) for part in version)
+    return api_cache.display_cache_key(
+        endpoint,
+        params,
+        dataset_fingerprint=fingerprint,
+    )
+
+
+def _track_cache_get(key: str):
+    entry = _TRACK_CACHE.get(key)
+    if entry is None:
+        return None
+    valid, value = api_cache.unwrap_cache_value(
+        entry, key=key, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+    )
+    return value if valid else None
+
+
+def _track_cache_set(key: str, value) -> None:
+    _TRACK_CACHE.set(key, api_cache.wrap_cache_value(key, value, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY))
 
 
 class _LruCache:
@@ -1178,8 +1207,12 @@ def track(
     """
     # 缓存键里连「统计起点」一起带上：改了配置就该立刻生效，不能吃旧结果
     start = get_settings().pattern_track_start
-    key = (cohorts, top, track_days, start, *_track_version(db), *_TRACK_IDENTITY)
-    cached = _TRACK_CACHE.get(key)
+    key = _track_cache_key(
+        "patterns.track",
+        {"cohorts": cohorts, "top": top, "track_days": track_days, "start": start},
+        _track_version(db),
+    )
+    cached = _track_cache_get(key)
     if cached is not None:
         return cached
 
@@ -1188,7 +1221,7 @@ def track(
             db, start=start, cohorts=cohorts, top=top, track_days=track_days
         )
     )
-    _TRACK_CACHE.set(key, result)
+    _track_cache_set(key, result)
     return result
 
 
@@ -1219,8 +1252,12 @@ def standing(
     想要更早的日子，正确做法是用现在的判定把那些天**重扫一遍**（幂等、零配额）。
     """
     start = get_settings().pool_track_start
-    key = ("standing", cohorts, track_days, line_days, start, *_track_version(db), *_TRACK_IDENTITY)
-    cached = _TRACK_CACHE.get(key)
+    key = _track_cache_key(
+        "patterns.standing",
+        {"cohorts": cohorts, "track_days": track_days, "line_days": line_days, "start": start},
+        _track_version(db),
+    )
+    cached = _track_cache_get(key)
     if cached is not None:
         return cached
 
@@ -1229,7 +1266,7 @@ def standing(
             db, start=start, cohorts=cohorts, hold_days=track_days, line_days=line_days
         )
     )
-    _TRACK_CACHE.set(key, result)
+    _track_cache_set(key, result)
     return result
 
 
@@ -1258,16 +1295,18 @@ def scorecard(
     （`scan(..., no_ifind=True)`），否则不同判定口径的命中会被平均在一起。
     """
     start = get_settings().pattern_track_start
-    key = (
-        "scorecard",
-        cohorts,
-        track_days,
-        line_days,
-        dedup_days,
-        start,
-        *_track_version(db),
+    key = _track_cache_key(
+        "patterns.scorecard",
+        {
+            "cohorts": cohorts,
+            "track_days": track_days,
+            "line_days": line_days,
+            "dedup_days": dedup_days,
+            "start": start,
+        },
+        _track_version(db),
     )
-    cached = _TRACK_CACHE.get(key)
+    cached = _track_cache_get(key)
     if cached is not None:
         return cached
 
@@ -1281,7 +1320,7 @@ def scorecard(
             dedup_days=dedup_days,
         )
     )
-    _TRACK_CACHE.set(key, result)
+    _track_cache_set(key, result)
     return result
 
 

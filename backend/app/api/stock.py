@@ -74,6 +74,7 @@ from app.services.trend_engine.pricing import DISPLAY_POLICY
 from app.services.stock_phase import load_phase
 from app.services.themes import Attribution, attribute
 from app.services.trend_engine.cache_identity import resolve_db_identity, synthetic_key_parts
+from app.services.trend_engine import cache_policy
 from app.services.usage import QuotaLevel, level_label, quota_level
 from app.sources.em_news import fetch_stock_news
 from app.external_guard import enabled as external_fetch_enabled
@@ -192,6 +193,9 @@ def _trap_key(code: str, session: Session | None = None) -> str | None:
 
     M6.7.5 B7：`data_revision` 不可用时**返回 None**，调用方必须跳过跨请求缓存
     （请求内仍可复用结果）。这样不会用旧结果冒充更新后的体检结论。
+
+    M6.7.6 B7：是否允许共享缓存统一由 `cache_policy.evaluate_cache_policy` 判定，
+    不再各处自行推断；未知身份一律退回 request memo / no-cache。
     """
     base = "|".join((code, *_TRAP_IDENTITY))
     if session is None:
@@ -200,7 +204,14 @@ def _trap_key(code: str, session: Session | None = None) -> str | None:
         identity = resolve_db_identity(session)
     except Exception:  # noqa: BLE001 - 任何身份失败都禁用跨请求缓存
         return None
-    return f"{base}|{identity}" if identity else None
+    decision = cache_policy.evaluate_cache_policy(
+        query_mode="CURRENT_SNAPSHOT_ONLY",
+        requested_scope=cache_policy.SHARED_PROCESS,
+        data_revision=identity,
+    )
+    if not decision.allowed:
+        return None
+    return f"{base}|{identity}"
 
 
 def _trap_cache_get(key: str) -> "trap.TrapResult | None":
