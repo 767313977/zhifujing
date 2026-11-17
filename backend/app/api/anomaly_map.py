@@ -44,6 +44,7 @@ from app.db import get_research_db
 from app.models import LimitPool, LimitReason, StockBasic, StockDaily, StockUniverse
 from app.schemas import AnomalyMapOut, IndustryStocksOut
 from app.services.patterns import is_st
+from app.services.trend_engine import api_cache_runtime as api_cache
 from app.sources.base import chunked
 
 router = APIRouter(prefix="/api", tags=["复盘"])
@@ -316,7 +317,7 @@ def _start_days(
 # 行数一变就自动重算；再加一道 TTL 兜住「同一天数据被原地改写」的极端情况。
 _START_CACHE_MAX = 4
 _START_TTL = timedelta(minutes=30)
-_START_CACHE: dict[tuple, tuple[datetime, dict[str, date]]] = {}
+_START_CACHE: dict[str, tuple[datetime, object]] = {}
 _START_LOCK = threading.Lock()
 
 
@@ -357,8 +358,16 @@ def invalidate_theme_cache() -> None:
 # 补采后会自然失效，所以不会把旧数据当成新的。
 _MAP_TTL = timedelta(seconds=90)
 _MAP_CACHE_MAX = 3
-_MAP_CACHE: dict[tuple, tuple[datetime, dict]] = {}
+_MAP_CACHE: dict[str, tuple[datetime, object]] = {}
 _MAP_LOCK = threading.Lock()
+
+
+def _map_cache_key(days: int, end: date, signature: tuple) -> str:
+    return api_cache.display_cache_key(
+        "anomaly.map",
+        {"days": days},
+        dataset_fingerprint=f"{end.isoformat()}|{signature[0]}|{signature[1]}",
+    )
 
 
 def cached_anomaly_map(db: Session, days: int) -> dict:
@@ -368,15 +377,22 @@ def cached_anomaly_map(db: Session, days: int) -> dict:
     )
     if end is None:
         return build_anomaly_map(db, days)
-    key = (days, end, _theme_signature(db, end))
+    key = _map_cache_key(days, end, _theme_signature(db, end))
     now = datetime.now()
     with _MAP_LOCK:
         hit = _MAP_CACHE.get(key)
-        if hit is not None and now - hit[0] <= _MAP_TTL:
-            return hit[1]
+    if hit is not None and now - hit[0] <= _MAP_TTL:
+        valid, value = api_cache.unwrap_cache_value(
+            hit[1], key=key, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+        )
+        if valid:
+            return value
     data = build_anomaly_map(db, days)
     with _MAP_LOCK:
-        _MAP_CACHE[key] = (now, data)
+        _MAP_CACHE[key] = (
+            now,
+            api_cache.wrap_cache_value(key, data, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY),
+        )
         while len(_MAP_CACHE) > _MAP_CACHE_MAX:
             _MAP_CACHE.pop(min(_MAP_CACHE, key=lambda item: _MAP_CACHE[item][0]))
     return data
@@ -385,16 +401,27 @@ def cached_anomaly_map(db: Session, days: int) -> dict:
 def _cached_start_days(db: Session, end: date) -> dict[str, date]:
     """`_start_days` 的缓存版，键是（数据截止日, 数据签名）。"""
     signature = _theme_signature(db, end)
-    key = (end, signature)
+    key = api_cache.display_cache_key(
+        "anomaly.theme_start",
+        {},
+        dataset_fingerprint=f"{end.isoformat()}|{signature[0]}|{signature[1]}",
+    )
     now = datetime.now()
     with _START_LOCK:
         cached = _START_CACHE.get(key)
-        if cached is not None and now - cached[0] <= _START_TTL:
-            return cached[1]
+    if cached is not None and now - cached[0] <= _START_TTL:
+        valid, value = api_cache.unwrap_cache_value(
+            cached[1], key=key, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+        )
+        if valid:
+            return value
     counts, dates = _theme_counts(db, end)
     starts = _start_days(counts, dates)
     with _START_LOCK:
-        _START_CACHE[key] = (now, starts)
+        _START_CACHE[key] = (
+            now,
+            api_cache.wrap_cache_value(key, starts, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY),
+        )
         while len(_START_CACHE) > _START_CACHE_MAX:
             _START_CACHE.pop(min(_START_CACHE, key=lambda item: _START_CACHE[item][0]))
     return starts

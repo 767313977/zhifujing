@@ -34,6 +34,7 @@ from app.schemas import (
     AuctionSummary,
 )
 from app.services import auction_anomaly
+from app.services.trend_engine import api_cache_runtime as api_cache
 from app.services.trading_days import previous_trade_day, recent_trade_days
 from app.timeutil import today_cn
 
@@ -201,11 +202,14 @@ def _post_open_pct(row: AuctionSnapshot) -> float | None:
 #: `/auction/boards` 每次请求都要用它做「全市场 / 行业内」分组。行业归属只在新股上市、
 #: 改名或分类调整时变，进程内缓存 6 小时足够。
 _INDUSTRY_TTL = timedelta(hours=6)
-_industry_cache: tuple[datetime, dict[str, str]] | None = None
+_INDUSTRY_CACHE_KEY = api_cache.display_cache_key("auction.industry", {"table": "stock_basic"})
+_industry_cache: tuple[datetime, dict] | None = None
 
 
 def _industry_by_code(session: Session) -> dict[str, str]:
     """全 A 的 `code → 同花顺行业（三级全名）`，带 TTL 的进程内缓存。
+
+    M6.7.7 B5：值加 `m676-cache-value-1` schema 信封；旧格式条目不命中。
 
     以前三个接口每次请求都 `select` 整张 `stock_basic`（约 5500 行）读进内存 ——
     竞价强度是主力页，读放大明显（2026-10-12 修）。空值（没有行业的）不进 map，
@@ -213,16 +217,28 @@ def _industry_by_code(session: Session) -> dict[str, str]:
     """
     global _industry_cache
     now = datetime.now()
-    if _industry_cache is None or now - _industry_cache[0] > _INDUSTRY_TTL:
-        mapping = {
-            code: name
-            for code, name in session.execute(
-                select(StockBasic.code, StockBasic.industry)
-            ).all()
-            if name
-        }
-        _industry_cache = (now, mapping)
-    return _industry_cache[1]
+    if _industry_cache is not None and now - _industry_cache[0] <= _INDUSTRY_TTL:
+        valid, value = api_cache.unwrap_cache_value(
+            _industry_cache[1],
+            key=_INDUSTRY_CACHE_KEY,
+            query_mode=api_cache.CURRENT_SNAPSHOT_ONLY,
+        )
+        if valid:
+            return value
+    mapping = {
+        code: name
+        for code, name in session.execute(
+            select(StockBasic.code, StockBasic.industry)
+        ).all()
+        if name
+    }
+    _industry_cache = (
+        now,
+        api_cache.wrap_cache_value(
+            _INDUSTRY_CACHE_KEY, mapping, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+        ),
+    )
+    return mapping
 
 
 def _metrics(

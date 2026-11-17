@@ -758,10 +758,27 @@ def _rps250_map(db: Session, codes: list[str], day: date) -> dict[str, float]:
 #: 切筛选 / 刷新都会重算一遍。阶段判定那一路有同款缓存（`stock_phase.load_phases`），
 #: 这里与之对齐。版本取「最新日线日 + 最新 RPS 日 + 最新日行数」：采集写库或补进新行
 #: 都会让它变；带上引擎对象是为了不跨库串味（单测里每个用例都是一个新的内存库）。
-_TREND_CACHE: dict[tuple[object, date, date, date, int], dict[str, bool | None]] = {}
+_TREND_CACHE: dict[str, tuple[datetime, dict]] = {}
 _TREND_CACHE_LOCK = threading.Lock()
 #: 最多留几天的结果（一天最多约 5000 个布尔，开销可忽略；留 4 天够来回翻）
 _TREND_CACHE_DAYS = 4
+
+
+def _trend_cache_key(
+    db: Session, day: date, latest_bar: date, latest_rps: date, rows_on_latest: int
+) -> str:
+    """M6.7.7 B5：趋势模板缓存键走 HistoricalApiCacheIdentity。
+
+    `day` 是查询目标日；带 `as_of` 后与 current snapshot 键天然隔离。
+    engine 用对象 id 哈希，避免测试里不同内存库串味（不做跨进程复用）。
+    """
+    return api_cache.display_cache_key(
+        "patterns.trend_templates",
+        {"engine": str(id(db.get_bind()))},
+        query_mode=api_cache.HISTORICAL_RAW_DISPLAY,
+        as_of=day,
+        dataset_fingerprint=f"{latest_bar.isoformat()}|{latest_rps.isoformat()}|{rows_on_latest}",
+    )
 
 
 def _trend_templates(
@@ -777,7 +794,7 @@ def _trend_templates(
         return {}
     latest_bar = db.scalar(select(func.max(StockDaily.trade_date)))
     latest_rps = db.scalar(select(func.max(RpsDaily.trade_date))) or latest_bar
-    key: tuple | None = None
+    key: str | None = None
     if latest_bar is not None:
         rows_on_latest = (
             db.scalar(
@@ -787,12 +804,18 @@ def _trend_templates(
             )
             or 0
         )
-        key = (db.get_bind(), day, latest_bar, latest_rps, rows_on_latest, *_TREND_IDENTITY)
+        key = _trend_cache_key(db, day, latest_bar, latest_rps, rows_on_latest)
 
     cached: dict[str, bool | None] = {}
     if key is not None:
         with _TREND_CACHE_LOCK:
-            cached = dict(_TREND_CACHE.get(key) or {})
+            entry = _TREND_CACHE.get(key)
+        if entry is not None:
+            valid, value = api_cache.unwrap_cache_value(
+                entry[1], key=key, query_mode=api_cache.HISTORICAL_RAW_DISPLAY
+            )
+            if valid:
+                cached = dict(value)
     missing = [code for code in ordered if code not in cached]
     if missing:
         bars_map = trend.load_bars(db, missing, day)
@@ -807,8 +830,13 @@ def _trend_templates(
             )
         if key is not None:
             with _TREND_CACHE_LOCK:
-                _TREND_CACHE[key] = cached
-                # 按插入顺序淘汰最老的一天（key 里有引擎对象，不能排序）
+                _TREND_CACHE[key] = (
+                    datetime.now(),
+                    api_cache.wrap_cache_value(
+                        key, cached, query_mode=api_cache.HISTORICAL_RAW_DISPLAY
+                    ),
+                )
+                # 按插入顺序淘汰最老的一天
                 while len(_TREND_CACHE) > _TREND_CACHE_DAYS:
                     _TREND_CACHE.pop(next(iter(_TREND_CACHE)), None)
     return {code: cached.get(code) for code in ordered}

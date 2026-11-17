@@ -1,0 +1,25 @@
+cache_id,owner,prior_state_m676,decision,reason,proof
+patterns.track_family,api/patterns._TRACK_CACHE,MIGRATED,MIGRATED_IDENTITY,identity+envelope,test_m676_api_cache_runtime
+etf.track,api/etf._track_cache,MIGRATED,MIGRATED_IDENTITY,identity+envelope,test_m676_api_cache_runtime
+admin.coverage,api/admin._coverage_cache,MIGRATED,MIGRATED_IDENTITY,identity+envelope,test_m676_api_cache_runtime
+pools.track,api/pools._effective_key,NO(已合规),SHARED_CACHE_DISABLED,revision 不可用即 no-cache,test_m676_unified_cache_policy
+stock.trap,api/stock._trap_key,NO(B7),SHARED_CACHE_DISABLED,revision 不可用即不缓存,test_m676_unified_cache_policy
+stock.news,api/stock._news_cache,NO,MIGRATED_IDENTITY,current identity+envelope,test_m677_api_cache_mutation_isolation
+anomaly.start,api/anomaly_map._START_CACHE,NO,MIGRATED_IDENTITY,identity+fingerprint+envelope,test_m677_api_cache_mutation_isolation
+anomaly.map,api/anomaly_map._MAP_CACHE,NO,MIGRATED_IDENTITY,identity+fingerprint+envelope,test_m677_api_cache_mutation_isolation
+auction.industry,api/auction._industry_cache,NO,MIGRATED_IDENTITY,identity+envelope,test_m677_api_cache_mutation_isolation
+patterns.trend,api/patterns._TREND_CACHE,UNKNOWN,MIGRATED_IDENTITY,historical raw identity+as_of+envelope,test_m677_api_cache_mutation_isolation
+market.industry,api/market._INDUSTRY_CACHE,NO,MIGRATED_IDENTITY,identity+fingerprint+envelope,test_m677_api_cache_mutation_isolation
+etf_flow.usable,services/etf_flow._USABLE_CACHE,RAW_DISPLAY,VERIFIED_NA,current-only 键含 bind+latest day,B4 源码+端点分类
+etf_flow.split,services/etf_flow._SPLIT_CACHE,RAW_DISPLAY,VERIFIED_NA,current-only 键含 bind+range,B4 源码+端点分类
+etf_track.data,services/etf_track._DATA_CACHE,RAW_DISPLAY,VERIFIED_NA,current-only 键含 bind+day+share,B4 源码+端点分类
+etf_screen.raw,services/etf_screen._RAW_CACHE,CURRENT_SNAPSHOT_ONLY,VERIFIED_NA,current-only 键含 bind+day,B4 源码+端点分类
+stock_phase.phases,services/stock_phase._PHASE_CACHE,NOT_LISTED,VERIFIED_NA,派生 current 状态；无 request date 维度，行为既有,B4 源码
+stock_phase.oversold,services/stock_phase._OVERSOLD_CACHE,NOT_LISTED,VERIFIED_NA,同上,B4 源码
+research_screen.cache,services/research_screen._CACHE,NOT_LISTED,VERIFIED_NA,R5-01 revision fail-closed,test_m677_api_cache_mutation_isolation
+jobs.etf_share,jobs/collect_etf_bar._SHARE_CODES_CACHE,NO,VERIFIED_NA,非 API 缓存,B4 源码
+jobs.etf_type,jobs/collect_etf_bar._FUND_TYPES_CACHE,NO,VERIFIED_NA,非 API 缓存,B4 源码
+egress.policy,egress_policy._cache,NO,VERIFIED_NA,配置缓存,B4 源码
+settings,config.get_settings,NO,VERIFIED_NA,配置缓存,B4 源码
+research_backtest.instance,services/research_backtest._cache,NOT_LISTED,VERIFIED_NA,实例/请求内 memo,B4 源码
+pools.trend_request,services/pools.trend_cache,NOT_LISTED,VERIFIED_NA,请求内 memo,B4 源码

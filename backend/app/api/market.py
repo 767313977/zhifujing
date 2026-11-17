@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import resolve_trade_date
 from app.db import get_research_db
 from app.jobs.collect_qvix import CONTRACTS as VOLATILITY_CONTRACTS
+from app.services.trend_engine import api_cache_runtime as api_cache
 from app.models import (
     BreadthDaily,
     ErpDaily,
@@ -168,7 +169,7 @@ INDUSTRY_MA_LOOKBACK = 40
 # `api/admin/kline/recent`、个股页的 sync），日期不变、行数会变。只看日期的话，
 # 「半天」算出来的旧结果会被沿用到采完之后（与 `services.stock_phase._phase_version`
 # 同一个版本口径，2026-10-22 修）。
-_INDUSTRY_CACHE: tuple[date, int, datetime, IndustryBreadthOut] | None = None
+_INDUSTRY_CACHE: tuple[date, int, datetime, object] | None = None
 _INDUSTRY_TTL = timedelta(minutes=10)
 
 #: 找「最近一个日线采全的交易日」时最多往前翻几个交易日。
@@ -973,14 +974,18 @@ def industry_breadth_api(session: Session = Depends(get_research_db)) -> Industr
 
     global _INDUSTRY_CACHE
     now = datetime.now()
+    cache_key = api_cache.display_cache_key(
+        "market.industry_breadth",
+        {"days": INDUSTRY_MA_LOOKBACK},
+        dataset_fingerprint=f"{target.isoformat()}|{rows_on_target}",
+    )
     cached = _INDUSTRY_CACHE
-    if (
-        cached is not None
-        and cached[0] == target
-        and cached[1] == rows_on_target
-        and now - cached[2] < _INDUSTRY_TTL
-    ):
-        return cached[3]
+    if cached is not None and now - cached[2] < _INDUSTRY_TTL:
+        valid, value = api_cache.unwrap_cache_value(
+            cached[3], key=cache_key, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+        )
+        if valid:
+            return value
 
     # 目标日往前取 LOOKBACK 个交易日当 MA 窗口（只需当日的 20 日均线，多取的用于预热）
     bars = list(
@@ -1034,7 +1039,14 @@ def industry_breadth_api(session: Session = Depends(get_research_db)) -> Industr
         median=industry_breadth.median_ratio(items),
         coverage=total,
     )
-    _INDUSTRY_CACHE = (target, rows_on_target, now, result)
+    _INDUSTRY_CACHE = (
+        target,
+        rows_on_target,
+        now,
+        api_cache.wrap_cache_value(
+            cache_key, result, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+        ),
+    )
     return result
 
 

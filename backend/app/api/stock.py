@@ -75,6 +75,7 @@ from app.services.stock_phase import load_phase
 from app.services.themes import Attribution, attribute
 from app.services.trend_engine.cache_identity import resolve_db_identity, synthetic_key_parts
 from app.services.trend_engine import cache_policy
+from app.services.trend_engine import api_cache_runtime as api_cache
 from app.services.usage import QuotaLevel, level_label, quota_level
 from app.sources.em_news import fetch_stock_news
 from app.external_guard import enabled as external_fetch_enabled
@@ -141,13 +142,22 @@ _news_fetch_limiter = RateLimiter(
 def _cache_news(key: tuple[str, int], value: StockNewsOut) -> None:
     """写新闻缓存并维持上限：先清过期，再超就丢最旧的一条（只是内存兜底）。
 
+    M6.7.7 B5：键与值统一走 `api_cache_runtime` current snapshot identity
+    （带 schema 信封），旧格式条目自然 miss。
+
     ⚠️ 整段用 `_news_cache_lock` 串起来（为什么见锁的定义）；淘汰同时用**快照写法**
     （`list(_news_cache.items())`）—— 两层保险，即便将来误删了锁也不会再裸迭代 dict 而 500。
     """
     now = datetime.now()
     ttl = timedelta(seconds=NEWS_TTL_SEC)
+    cache_key = api_cache.display_cache_key(
+        "stock.news", {"code": key[0], "limit": key[1]}
+    )
+    wrapped = api_cache.wrap_cache_value(
+        cache_key, value, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+    )
     with _news_cache_lock:
-        _news_cache[key] = (now, value)
+        _news_cache[cache_key] = (now, wrapped)
         if len(_news_cache) > NEWS_CACHE_MAX:
             for stale_key, (stamp, _) in list(_news_cache.items()):
                 if now - stamp >= ttl:
@@ -1110,9 +1120,14 @@ def news(
     """
     code = _code(code)
     key = (code, limit)
-    cached = _news_cache.get(key)
+    cache_key = api_cache.display_cache_key("stock.news", {"code": code, "limit": limit})
+    cached = _news_cache.get(cache_key)
     if cached is not None and datetime.now() - cached[0] < timedelta(seconds=NEWS_TTL_SEC):
-        return cached[1]
+        valid, value = api_cache.unwrap_cache_value(
+            cached[1], key=cache_key, query_mode=api_cache.CURRENT_SNAPSHOT_ONLY
+        )
+        if valid:
+            return value
     if not external_fetch_enabled():
         return StockNewsOut(
             code=code,
