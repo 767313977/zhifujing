@@ -1,0 +1,10 @@
+script,classification,opt_in_env,adapter,status,note
+scripts/backtest_patterns.py,formal_research,M675_EXIT_CODES,既有 run_cli(main),KEPT,M6.7.5 已接入，本轮不改；M676 开关不叠加
+scripts/backtest_trend_engine.py,formal_research,M675_EXIT_CODES,既有 run_cli(main),KEPT,同上
+scripts/check_api_contract.py,diagnostics_audit,M676_CLI_TYPED_RESULT,run_cli_noargs(main),NEW,只读；legacy 1 -> typed 6
+scripts/check_dist.py,diagnostics_audit,M676_CLI_TYPED_RESULT,run_cli_noargs(main),NEW,只读前端产物
+scripts/verify_release_package.py,diagnostics_audit,M676_CLI_TYPED_RESULT,run_cli_noargs(main),NEW,只读核验发布包
+scripts/prod_readonly_audit.py,diagnostics_audit,M676_CLI_TYPED_RESULT,run_cli_noargs(main),NEW,只读备份副本审计；argparse SystemExit 透传
+scripts/m675_api_inventory.py,diagnostics_audit,M676_CLI_TYPED_RESULT,-,REJECTED,会重写盘点 CSV，opt-in 运行有副作用
+scripts/m675_cli_inventory.py,diagnostics_audit,M676_CLI_TYPED_RESULT,-,REJECTED,会重写 CLI 清单 CSV
+scripts/audit_trend_data_m61.py,diagnostics_audit,M676_CLI_TYPED_RESULT,-,DEFERRED,会写多份报告文件，调用方未知

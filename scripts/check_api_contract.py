@@ -220,4 +220,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    import os
+
+    if os.environ.get("M676_CLI_TYPED_RESULT") == "1":
+        # M6.7.6 B8：opt-in typed result（默认关闭，legacy 行为不变）。
+        from app.services.trend_engine.cli_contract import run_cli_noargs
+
+        raise SystemExit(run_cli_noargs(main, context="check_api_contract"))
     raise SystemExit(main())

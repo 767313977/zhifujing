@@ -112,6 +112,28 @@ def result_from_exception(exc: BaseException, *, context: str = "") -> CliResult
     )
 
 
+def result_from_legacy_exit(code: int, *, context: str = "") -> CliResult:
+    """把只返回 0/1 的旧 CLI 结果映射成 typed result。
+
+    `1` 在这些脚本里表示「审计不通过 / 数据不一致」，按数据完整性（退出码 6）
+    处理，而不是压成 0。未登记的旧码同样按完整性失败，不猜测成成功。
+    """
+    if int(code) == 0:
+        return result_from_status("PASS", payload={"context": context})
+    return CliResult(
+        status=sc.DATA_QUALITY_INVALID,
+        exit_code=ExitCode.DATA_INTEGRITY.value,
+        category=sc.CATEGORY_INTEGRITY,
+        payload={"legacy_exit_code": int(code), "context": context},
+        message="旧 CLI 返回非零：按数据完整性失败处理",
+    )
+
+
+def run_cli_noargs(main_func, *, context: str = "") -> int:
+    """适配无参 `main() -> int|None` 的只读 CLI（allowlist 专用）。"""
+    return run_cli(lambda _argv: result_from_legacy_exit(main_func(), context=context))
+
+
 def emit(result: CliResult, *, stdout=None, stderr=None) -> int:
     """成功写 stdout，失败写结构化错误到 stderr；返回退出码。"""
     stdout = stdout or sys.stdout

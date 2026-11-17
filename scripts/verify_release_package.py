@@ -318,4 +318,13 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    import os
+
+    if os.environ.get("M676_CLI_TYPED_RESULT") == "1":
+        from pathlib import Path as _Path
+
+        sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "backend"))
+        from app.services.trend_engine.cli_contract import run_cli_noargs
+
+        raise SystemExit(run_cli_noargs(main, context="verify_release_package"))
     sys.exit(main())

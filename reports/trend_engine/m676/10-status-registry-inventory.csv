@@ -1,0 +1,24 @@
+value,layer,owner,category,exit_code,formal_report_allowed,retryable,note
+AMOUNT_MISSING,QUALITY,app.services.trend_engine.status_codes,RETRYABLE_TRANSIENT,3,False,True,
+CACHE_IDENTITY_INCOMPLETE,QUALITY,app.services.trend_engine.status_codes,RETRYABLE_TRANSIENT,3,False,True,
+DATA_QUALITY_INVALID,QUALITY,app.services.trend_engine.status_codes,DATA_INTEGRITY_FAILURE,6,False,False,
+DATA_REVISION_UNKNOWN,QUALITY,app.services.trend_engine.status_codes,RETRYABLE_TRANSIENT,3,False,True,
+IN_COVERAGE,QUALITY,app.services.trend_engine.status_codes,OK,0,True,False,
+NON_PIT_EXPLORATORY,QUALITY,app.services.trend_engine.status_codes,NON_RETRYABLE_DATA_GAP,3,False,False,
+NOT_BACKTEST_ELIGIBLE,QUALITY,app.services.trend_engine.status_codes,NOT_ELIGIBLE,4,False,False,
+NO_COVERAGE_DATA,QUALITY,app.services.trend_engine.status_codes,NON_RETRYABLE_DATA_GAP,3,False,False,
+OUTSIDE_COVERAGE,QUALITY,app.services.trend_engine.status_codes,NON_RETRYABLE_DATA_GAP,3,False,False,
+PARTIAL,QUALITY,app.services.trend_engine.status_codes,NON_RETRYABLE_DATA_GAP,3,False,True,
+PASS,QUALITY,app.services.trend_engine.status_codes,OK,0,True,False,
+PIT_UNVERIFIED,QUALITY,app.services.trend_engine.status_codes,NOT_ELIGIBLE,4,False,False,
+PRICE_DOMAIN_UNAVAILABLE,QUALITY,app.services.trend_engine.status_codes,NON_RETRYABLE_DATA_GAP,3,False,False,
+PRICE_DOMAIN_UNKNOWN,QUALITY,app.services.trend_engine.status_codes,NON_RETRYABLE_DATA_GAP,3,False,False,
+VOLUME_MISSING,QUALITY,app.services.trend_engine.status_codes,RETRYABLE_TRANSIENT,3,False,True,
+AUTHORIZATION_REQUIRED,DECISION,app.services.trend_engine.status_codes,AUTHORIZATION_REQUIRED,5,False,False,仅分类，不是 quality status
+PARAMETER_ERROR,DECISION,app.services.trend_engine.status_codes,PARAMETER_ERROR,2,False,False,仅分类，不是 quality status
+ELIGIBLE,ELIGIBILITY,app.services.trend_engine.pit_guard,OK,0,True,False,准入结果，UNKNOWN 不得视为 PASS
+NOT_ELIGIBLE,ELIGIBILITY,app.services.trend_engine.pit_guard,NOT_ELIGIBLE,4,False,False,准入结果，UNKNOWN 不得视为 PASS
+UNKNOWN,ELIGIBILITY,app.services.trend_engine.pit_guard,NOT_ELIGIBLE,4,False,False,准入结果，UNKNOWN 不得视为 PASS
+FAILED,JOB,app.services.trend_engine.scheduler_temporal,DATA_INTEGRITY_FAILURE,6,False,True,调度终态，必须经 completion_status 映射
+PARTIAL,QUALITY,app.services.trend_engine.status_codes,NON_RETRYABLE_DATA_GAP,3,False,True,
+SUCCESS,JOB,app.services.trend_engine.scheduler_temporal,OK,0,True,False,调度终态，必须经 completion_status 映射

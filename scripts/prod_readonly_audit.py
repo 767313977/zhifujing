@@ -242,4 +242,14 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    import os
+
+    if os.environ.get("M676_CLI_TYPED_RESULT") == "1":
+        import sys as _sys
+        from pathlib import Path as _Path
+
+        _sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "backend"))
+        from app.services.trend_engine.cli_contract import run_cli_noargs
+
+        raise SystemExit(run_cli_noargs(main, context="prod_readonly_audit"))
     raise SystemExit(main())
