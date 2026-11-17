@@ -982,6 +982,29 @@ class SqliteJobStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def verify_transition_chain(self, job_id: str) -> dict:
+        """校验一个 job 的迁移审计链连续且状态合法（用于多进程断言）。"""
+        rows = self.transitions(job_id)
+        if not rows:
+            return {"valid": False, "reason": "NO_TRANSITIONS", "count": 0}
+        previous_to: str | None = None
+        problems: list[str] = []
+        last_attempt = -1
+        for offset, row in enumerate(rows):
+            if previous_to is not None and row["from_state"] != previous_to:
+                problems.append(f"CHAIN_BREAK@{offset}")
+            if row["to_state"] not in STATE_VALUES:
+                problems.append(f"UNKNOWN_STATE@{offset}")
+            if row["attempt_number"] < last_attempt:
+                problems.append(f"ATTEMPT_REGRESSION@{offset}")
+            last_attempt = int(row["attempt_number"])
+            previous_to = row["to_state"]
+        return {
+            "valid": not problems,
+            "reason": "OK" if not problems else problems[0],
+            "count": len(rows),
+        }
+
     def attempts(self, job_id: str) -> list[dict]:
         with self._session() as conn:
             rows = conn.execute(

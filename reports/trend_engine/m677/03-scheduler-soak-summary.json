@@ -1,0 +1,23 @@
+{
+  "minutes": 10.0,
+  "jobs": 11686,
+  "claim_p50_ms": 14.423,
+  "claim_p95_ms": 23.561,
+  "claim_p99_ms": 123.145,
+  "completion_p95_ms": 48.037,
+  "queue_wait_p95_s": 0.0,
+  "retry_rate": 0.2,
+  "crash_injected": 1168,
+  "cancelled": 1168,
+  "state_counts": {
+    "SCHEDULED": 4673,
+    "SUCCEEDED": 7013
+  },
+  "terminal_violations": 0,
+  "duplicate_results": 0,
+  "pending_retries": 4673,
+  "lost_jobs": 0,
+  "error_distribution": {},
+  "db_bytes": 19795968,
+  "label": "DISPOSABLE_BENCHMARK_ONLY"
+}
