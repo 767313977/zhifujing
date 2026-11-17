@@ -1,0 +1,30 @@
+from_state,to_state,trigger,actor,allowed,guard,note
+CREATED,SCHEDULED,enqueue_and_schedule,scheduler,YES,payload_hash 与 idempotency_key 唯一,scheduled_at 必须存在
+CREATED,CANCELLED,cancel_before_schedule,operator,YES,cancel_requested_at 记录,终态
+CREATED,EXPIRED,deadline_passed,recovery,YES,超过 expires_at,终态
+CREATED,RUNNING,claim_without_schedule,scheduler,NO,,必须先进入 SCHEDULED
+CREATED,SUCCEEDED,直接成功,scheduler,NO,,跳过执行属于非法
+SCHEDULED,RUNNING,claim,scheduler,YES,single transaction + rowcount=1,attempt_number +1 并写 job_attempts
+SCHEDULED,CANCELLED,cancel,operator,YES,不持有 lease,终态
+SCHEDULED,EXPIRED,deadline_passed,recovery,YES,超过 expires_at,终态
+SCHEDULED,RETRY_WAIT,retry_scheduled,operator,NO,,必须先 RUNNING
+SCHEDULED,SUCCEEDED,直接成功,scheduler,NO,,未执行不得成功
+RUNNING,SUCCEEDED,execute_success,scheduler,YES,lease_owner 匹配且 result 可关联 artifact,写 finished_at / result_artifact_id
+RUNNING,RETRY_WAIT,retryable_failure,scheduler,YES,attempt_number < max_attempts,保留 original context 与 revision
+RUNNING,FAILED_FINAL,retryable_failure_exhausted,scheduler,YES,attempt_number >= max_attempts,写 last_error_class/code
+RUNNING,FAILED_FINAL,non_retryable_failure,scheduler,YES,error_class in INTEGRITY/PARAMETER/AUTHORIZATION,不得标记成功
+RUNNING,CANCELLED,cancel_during_running,operator,YES,cancel_requested_at 非空且 lease 已释放或任务主动检查,不得与 SUCCEEDED 并存
+RUNNING,SCHEDULED,lease_stale_requeue,recovery,NO,,用 RETRY_WAIT 而非 SCHEDULED
+RUNNING,EXPIRED,deadline_passed_during_running,recovery,YES,超过 expires_at 且 lease 已过期,终态
+RUNNING,RUNNING,heartbeat,scheduler,YES,lease_owner 匹配,只更新 heartbeat_at / lease_expires_at 不写 transition
+RETRY_WAIT,SCHEDULED,retry_after_reached,scheduler,YES,now >= retry_after 且 attempt_number < max_attempts,复用原 job_id
+RETRY_WAIT,CANCELLED,cancel,operator,YES,,终态
+RETRY_WAIT,FAILED_FINAL,retry_abandoned,scheduler,YES,attempt_number >= max_attempts,写错误信息
+RETRY_WAIT,EXPIRED,deadline_passed,recovery,YES,超过 expires_at,终态
+RETRY_WAIT,RUNNING,claim_before_retry_after,scheduler,NO,,必须等 retry_after
+SUCCEEDED,ANY,any_transition,any,NO,,终态不可覆盖
+FAILED_FINAL,ANY,any_transition,any,NO,,终态不可覆盖
+CANCELLED,ANY,any_transition,any,NO,,终态不可覆盖
+EXPIRED,ANY,any_transition,any,NO,,终态不可覆盖
+UNKNOWN,ANY,any_transition,any,NO,,未登记状态 fail closed
+ANY,UNKNOWN,write_unknown_state,any,NO,,不得写入未登记状态

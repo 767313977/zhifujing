@@ -1,0 +1,23 @@
+task,job_id,entry_function,data_semantics,has_backfill,auto_retry,duplicate_risk,writes_artifact,uses_cache,external_effects,durable_context_plan,priority
+collect_daily,collect_daily,_run_daily,CURRENT_SNAPSHOT_ONLY,no,apscheduler_misfire,collect_guard 串行,no,no,ifind/akshare/东财写库,"enqueue per (job_type,target_date)；claim 包住 DailyCollector.run",P1
+collect_late,collect_late,_run_late,CURRENT_SNAPSHOT_ONLY,no,apscheduler_misfire,collect_guard 串行,no,no,ifind/akshare/东财写库,"独立 job_id；与 final 共用 run 但不同 idempotency params",P1
+collect_late_retry,collect_late_retry,_run_late,CURRENT_SNAPSHOT_ONLY,no,apscheduler_misfire,同 late 的重复投递,no,no,同上,"params_hash 区分 reason，避免与 late 混为同一 key",P2
+collect_late_final,collect_late_final,_run_late,CURRENT_SNAPSHOT_ONLY,no,apscheduler_misfire,skip_done 幂等,no,no,同上,"params={skip_done:true} 进入 key",P2
+prefetch_members,prefetch_members,_run_members,CURRENT_SNAPSHOT_ONLY,no,无,collect_guard,no,no,开盘红 370+ 请求,"enqueue per date；失败进 RETRY_WAIT",P1
+prefetch_members_retry,prefetch_members_retry,_run_members,CURRENT_SNAPSHOT_ONLY,no,无,与 members 重复,no,no,同上,"同 key 不同 reason → 独立 params",P2
+prefetch_members_morning,prefetch_members_morning,_catch_up_members_morning,HISTORICAL_RAW_DISPLAY,yes,无,与 members 重复(跨日),no,no,开盘红,"target_date=昨日；标记 PIT_UNVERIFIED",P2
+collect_auction,collect_auction,_run_auction,CURRENT_SNAPSHOT_ONLY(INTRADAY),no,下一分钟重跑,按分钟帧去重,no,no,ifind 行情,"target_date+minute 进入 params；不纳入首批",P3
+collect_kph_local,collect_kph_local,_run_kph_local,CURRENT_SNAPSHOT_ONLY,no,无,upsert_fill 幂等,no,no,内网服务,"可选接入；默认关闭",P3
+db_backup,db_backup,_run_backup,MAINTENANCE,no,无,在线备份 API,no,no,写备份文件,"不纳入 job_store（无业务上下文）",NA
+session_cleanup,session_cleanup,_run_session_cleanup,MAINTENANCE,no,无,delete 幂等,no,no,删除过期会话,"不纳入 job_store",NA
+close_alert,close_alert,_run_alert,DIAGNOSTIC,no,1 小时后重试,只认 sent 去重,no,no,飞书推送,"diagnostic_id 传递；不纳入首批",P3
+b1_intraday,b1_intraday,_run_b1_intraday,CURRENT_SNAPSHOT_ONLY,no,无,不写库,no,no,飞书推送,"只记录，不建 job（无持久结果）",NA
+catch_up_startup,none,_catch_up,MIXED,yes,无,与 cron 可能并发,no,no,ifind/akshare,"按子任务拆 enqueue；首批只覆盖 tail",P2
+catch_up_late,none,_catch_up_late,HISTORICAL_RAW_DISPLAY,yes,无,与 late 重复,no,no,akshare/东财,"target_date=各补采日；独立 key",P2
+catch_up_members,none,_catch_up_members,HISTORICAL_RAW_DISPLAY,yes,无,与 morning 重复,no,no,开盘红,"target_date=各补采日",P2
+catch_up_backfill,none,_catch_up_backfill,HISTORICAL_RAW_DISPLAY,yes,无,每日最多 2 天,no,no,ifind 配额,"配额上限进入 params；首批不接",P3
+backfill_kline,none,_backfill_kline,HISTORICAL_RAW_DISPLAY,yes,无,受 kline_backfill_days 限制,no,no,ifind,"同上",P3
+backfill_hit_kline,none,_backfill_hit_kline,HISTORICAL_RAW_DISPLAY,yes,无,与 backfill_kline 重叠,no,no,ifind,"同上",P3
+backfill_hit_dde,none,_backfill_hit_dde,HISTORICAL_RAW_DISPLAY,yes,无,尾部 DDE 重叠,no,no,akshare,"同上",P3
+daily_tail,none,_run_tail,CURRENT_DERIVED,no,无,TAIL_TASK 标记,no,no,写派生表+推送,"enqueue 一次；失败 partial 但已终态（与现有语义一致）",P1
+heal_derived,none,_heal_derived,CURRENT_DERIVED,no,无,锁外并发（注释已承认）,no,no,派生表重算,"不单独建 job；归入 daily_tail attempt",P2
