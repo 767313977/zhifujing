@@ -1,0 +1,19 @@
+fault_id,fault,injection,expected,auto_recover,manual_needed,error_pass,dataloss,evidence
+F01,random worker kill,subprocess crash-after-claim,RUNNING + recoverable,YES,NO,NO,NO,test_random_worker_kill_is_recoverable
+F02,DB busy,blocker BEGIN IMMEDIATE + 50ms timeout,StoreBusy,YES,NO,NO,NO,test_db_busy_is_explicit
+F03,DB locked,同 F02 语义（SQLite locked）,StoreBusy,YES,NO,NO,NO,test_db_busy_is_explicit
+F04,transaction rollback,kill uncommitted claim,SCHEDULED/attempt=0,YES,NO,NO,NO,test_transaction_rollback_on_kill
+F05,corrupted disposable DB,写入非 SQLite 字节,StoreCorrupted,YES(重建),NO,NO,NO,test_corrupted_disposable_copy_is_rejected
+F06,cache backend timeout,进程内 dict 无后端；N/A,不适用,YES,NO,NO,NO,B4 证据
+F07,cache stale value,旧 tuple/schema,miss→重算,YES,NO,NO,NO,test_stale_cache_value_is_miss
+F08,diagnostic sink failure,sink 抛错,响应不变,YES,NO,NO,NO,test_sink_failure_and_slow_sink
+F09,ASGI disconnect,receive 返回 http.disconnect,响应不变,YES,NO,NO,NO,test_asgi_disconnect_does_not_break_shadow
+F10,slow response,StreamingResponse 延迟,分块完整,YES,NO,NO,NO,test_slow_streaming_response
+F11,scheduler clock skew,now 前跳/回拨,lease 判定确定,YES,NO,NO,NO,test_clock_skew_and_lease_expiry
+F12,lease expiry,lease=60s + now+1d,RETRY_WAIT/FAILED_FINAL,YES,NO,NO,NO,test_clock_skew_and_lease_expiry
+F13,ledger append interruption,kill uncommitted append,0 条记录/链有效,YES,NO,NO,NO,test_ledger_append_interruption
+F14,ledger restore stale snapshot,复制旧文件,自身链有效但落后,YES,NO,NO,NO,test_13_ledger_restore (B12)
+F15,key revocation,revoke 后 verify,KeyRevoked,YES,NO,NO,NO,test_key_revocation (B12)
+F16,unknown registry status,describe("CHAOS_UNKNOWN"),UnknownStatus,YES,NO,NO,NO,test_unknown_registry_status_rejected
+F17,partial artifact write,_atomic_write 抛 OSError,无残留文件,YES,NO,NO,NO,test_partial_artifact_write_leaves_no_sidecar
+F18,temporary disk write failure,同 F17,异常上抛,YES,NO,NO,NO,test_partial_artifact_write_leaves_no_sidecar

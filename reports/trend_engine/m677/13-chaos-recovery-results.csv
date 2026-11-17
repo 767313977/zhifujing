@@ -1,0 +1,19 @@
+fault_id,result,recovery_time,notes
+F01,PASS,<1s,新 store 连接即可恢复
+F02,PASS,<1s,调用方重试
+F03,PASS,<1s,同 F02
+F04,PASS,<1s,SQLite journal 回滚
+F05,PASS,<1s,重建 disposable DB
+F06,NOT_APPLICABLE,0,无跨进程缓存后端
+F07,PASS,<1s,旧值 miss 后重算
+F08,PASS,<1s,响应已发出
+F09,PASS,<1s,响应不受影响
+F10,PASS,~20ms,分块顺序与内容完整
+F11,PASS,<1s,无任务丢失
+F12,PASS,<1s,进入 RETRY_WAIT
+F13,PASS,<1s,账本 0 条
+F14,PASS,<1s,需人工确认 head 落后
+F15,PASS,<1s,显式拒绝
+F16,PASS,<1s,异常上抛
+F17,PASS,<1s,无残留
+F18,PASS,<1s,异常上抛

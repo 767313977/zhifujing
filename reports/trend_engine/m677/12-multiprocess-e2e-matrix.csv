@@ -1,0 +1,25 @@
+scenario,description,multiprocess,expected,test,result
+01,two workers same task,same-key subprocess,one job,test_01_two_workers_same_task_single_job,PASS
+02,two API workers same cache key,separate processes,identical key,test_02_two_workers_same_cache_key,PASS
+03,symbol/date/mode isolation,single,4 distinct keys,test_03_no_cross_symbol_date_mode_pollution,PASS
+04,revision unknown blocks PIT/shared,single,denied,test_04_revision_unknown_blocks_pit_and_shared,PASS
+05,gateway shadow exception,single,response unchanged,test_05_gateway_shadow_exception_isolated,PASS
+06,diagnostic sink unavailable,single,response unchanged,test_06_diagnostic_sink_unavailable,PASS
+07,scheduler worker crash,subprocess crash,RUNNING→recoverable,test_07_scheduler_worker_crash,PASS
+08,retry,single,attempt+1,test_08_scheduler_retry,PASS
+09,artifact duplicate registration,single,idempotent,test_09_artifact_duplicate_registration,PASS
+10,artifact tamper,single,invalid,test_10_artifact_tamper,PASS
+11,key rotation,single,old verifies,test_11_key_rotation,PASS
+12,key revocation,single,rejected,test_12_key_revocation,PASS
+13,ledger restore,single,chain valid,test_13_ledger_restore,PASS
+14,status unknown,single,UnknownStatus,test_14_status_unknown,PASS
+15,API response equality,single,equal,test_15_response_equality,PASS
+16,route registry drift,single,detected,test_16_route_registry_drift,PASS
+17,timeout,single,RETRY_WAIT,test_17_timeout,PASS
+18,cancellation,single,cancel requested,test_18_cancellation,PASS
+19,concurrent invalidation,threads,cleared once,test_19_concurrent_invalidation,PASS
+20,DB lock,single,StoreBusy,test_20_db_lock,PASS
+21,process restart,single,state persists,test_21_process_restart_sees_state,PASS
+22,stale lease recovery,single,RETRY_WAIT,test_22_stale_lease_recovery,PASS
+23,cache backend outage policy,single,denied without revision,test_23_cache_backend_outage,PASS
+24,malformed time context,single,naive rejected / MALFORMED_DATE,test_24_malformed_time_context,PASS
