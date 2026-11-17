@@ -1,0 +1,13 @@
+gate,status,detail
+static_runtime_parity,PASS,160 runtime / 160 static
+no_unregistered_route,PASS,unregistered=0
+no_unknown_classification,PASS,0 unknown
+shadow_default_off,PASS,empty env => off
+no_enforcement,PASS,shadow only
+model_files_unchanged,PASS,13 files vs fff46c88
+production_scheduler_unchanged,PASS,no diff
+cli_allowlist_guard,PASS,4 scripts opt-in
+key_provider_secret_repr_hidden,PASS,secret excluded from repr
+protected_hash_baseline_present,PASS,4 DB + 16 staging
+performance_marked,PASS,9 stable / 3 inconclusive
+no_production_artifact_paths,PASS,no ledger in backend/data

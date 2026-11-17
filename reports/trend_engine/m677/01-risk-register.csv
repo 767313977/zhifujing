@@ -1,0 +1,21 @@
+risk_id,area,description,severity,likelihood,evidence,action,owner_batch,status
+R01,scheduler,"多进程双 claim / lease 误判未验证",P1,medium,job_store 只用 threading 测试,"B2 真多进程测试 + 修复",B2,OPEN
+R02,scheduler,"SIGTERM/强杀后事务与 lease 状态不确定",P1,medium,无进程终止测试,"B2/B3 崩溃恢复测试",B2,OPEN
+R03,scheduler,"10 分钟 soak 未做，容量数字缺失",P2,high,M6.7.6 无 soak,"B3 soak + DISPOSABLE_BENCHMARK_ONLY",B3,OPEN
+R04,cache,"fingerprint 对同日期同计数改写不敏感，可能返回旧值",P1,medium,_theme_signature 注释自述,"B4/B5 逐项判定 + 禁用/降级",B4,OPEN
+R05,cache,"17 个未迁移项仅有文字理由，缺 proof test",P1,high,m676 06 CSV,"B4/B5 每项 proof test",B4,OPEN
+R06,cache,"多 worker 各自缓存，invalidation 不跨进程",P2,medium,module dict 设计,"B4 标注 + B5 结论",B4,OPEN
+R07,cache,"历史请求可能复用 current 缓存（若未来加 date 参数）",P2,low,键无 query mode/price domain,"B5 守卫 + parity 测试",B5,OPEN
+R08,route,"4 个运行时路由未登记，shadow 报 UNKNOWN",P2,high,AST 扫描器限制,"B6 registry + parity",B6,OPEN
+R09,route,"AST 盘点漏计 main.py 与 sentiment_router",P2,high,m675_api_inventory 只认 'router',"B6 修复扫描或显式排除 reason",B6,OPEN
+R10,shadow,"streaming/disconnect/after-start 异常未验证",P2,medium,B7 未做,"B7 专项测试",B7,OPEN
+R11,performance,"9 项 INCONCLUSIVE 根因未定量",P2,high,m676 CSV,"B8 独立进程 + MAD",B8,OPEN
+R12,performance,"benchmark 混入 setup / 同进程连续采样",P2,high,m676 harness,"B9 harness v2",B9,OPEN
+R13,status,"3 个 CLI 分类 unknown 未闭环",P2,medium,08-cli inventory,"B10 显式分类 + 测试",B10,OPEN
+R14,artifact,"ledger 多进程 append / 整体文件回滚未验证",P1,medium,M6.7.6 单进程,"B11 多进程 + threat model",B11,OPEN
+R15,artifact,"本地链哈希无外部 anchor，整文件替换不可防",P1,high,设计限制,"B11 明确信任根与限制",B11,OPEN
+R16,e2e,"无跨进程全链路证据",P2,high,M6.7.6 单进程,"B12 多进程 E2E",B12,OPEN
+R17,chaos,"故障注入未覆盖 DB 损坏/磁盘写失败等",P2,medium,M6.7.6 部分,"B13 fault catalog",B13,OPEN
+R18,data_protection,"测试可能误连真实库",P0,low,conftest 隔离,"B13/B14 path allowlist + before/after",B14,OPEN
+R19,governance,"把 disposable 结论宣称为生产能力",P1,medium,任务书禁止项,"B17 限制声明",B17,OPEN
+R20,model,"模型/规则文件被误改",P0,low,11 文件基线,"B15 git blob 对比",B15,OPEN
