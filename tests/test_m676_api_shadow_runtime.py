@@ -213,15 +213,14 @@ def test_runtime_routes_are_covered_and_drift_is_detected() -> None:
 
     api_routes = [route for route in flatten(app.routes) if route.path.startswith("/api/")]
     runtime_ids = {sg.route_endpoint_id(route) for route in api_routes}
-    missing = runtime_ids - set(API_ENDPOINT_CLASSIFICATION)
-    # 盘点快照未覆盖 main.py 的探活路由与一个 sentiment 别名路由；出现任何**新增**
-    # 未登记 id 都应让本测试失败（inventory drift）。
-    assert missing == {
-        "main.health",
-        "main.health_head",
-        "main.ready",
-        "market.sentiment_next_day_view",
-    }
+    registered = set(API_ENDPOINT_CLASSIFICATION) | set(
+        __import__(
+            "app.services.trend_engine.api_route_registry",
+            fromlist=["RUNTIME_ONLY_ENDPOINTS"],
+        ).RUNTIME_ONLY_ENDPOINTS
+    )
+    # M6.7.7 B6：4 个运行时专有路由已登记；新增任何未登记 id 仍会让本测试失败。
+    assert runtime_ids - registered == set()
     assert set(API_ENDPOINT_CLASSIFICATION) <= runtime_ids
     modes = [API_ENDPOINT_CLASSIFICATION[identifier] for identifier in runtime_ids & set(API_ENDPOINT_CLASSIFICATION)]
     assert set(modes) == {"CURRENT_SNAPSHOT_ONLY", "HISTORICAL_RAW_DISPLAY"}
@@ -236,5 +235,6 @@ def test_health_endpoint_shadow_record(monkeypatch, sink) -> None:
     assert status == 200
     assert len(sink) == 1
     assert sink[0]["endpoint_id"] == "main.health"
-    assert sink[0]["status"] == STATUS_UNKNOWN
+    assert sink[0]["status"] == "ALLOWED"
+    assert sink[0]["mode"] == "CURRENT_SNAPSHOT_ONLY"
     assert sink[0]["response_changed"] is False

@@ -24,13 +24,14 @@ from urllib.parse import parse_qs
 
 from app.services.trend_engine import runtime_flags
 from app.services.trend_engine import status_codes as sc
+from app.services.trend_engine import api_route_registry
 from app.services.trend_engine.api_endpoint_inventory import API_ENDPOINT_CLASSIFICATION
 from app.services.trend_engine.historical_read_gateway import (
     ENDPOINT_POLICY,
     STATUS_UNKNOWN,
     HistoricalReadContext,
     PolicyDecision,
-    QueryMode,
+    QueryMode,  # noqa: F401 - 兼容既有调用方/测试的 module 级引用
     evaluate_policy,
     policy_for,
 )
@@ -110,14 +111,14 @@ def declared_date_params(route) -> tuple[str, ...]:
 
 
 def classify_endpoint(route, endpoint_id: str | None = None) -> str:
-    """盘点注册表 → 显式注册表 → `UNKNOWN_UNVERIFIED`（不猜）。"""
+    """静态盘点 → runtime-only registry → `UNKNOWN_UNVERIFIED`（不猜）。"""
     identifier = endpoint_id or route_endpoint_id(route)
     recorded = API_ENDPOINT_CLASSIFICATION.get(identifier)
     if recorded is not None:
         return recorded
     if identifier in ENDPOINT_POLICY:
         return policy_for(identifier).value
-    return QueryMode.UNKNOWN_UNVERIFIED.value
+    return api_route_registry.classify_endpoint_id(identifier)
 
 
 def _first_date(params: dict[str, list[str]]) -> tuple[date | None, bool]:
