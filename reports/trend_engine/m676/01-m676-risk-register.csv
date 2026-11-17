@@ -1,0 +1,23 @@
+risk_id,area,description,severity,likelihood,existing_mitigation,m676_action,owner_batch,status
+R01,api_shadow,"Gateway 未进入真实路由，shadow 覆盖率仅存在于测试；新增路由不会被发现",P1,high,none,"B5 接入路由级 shadow + inventory drift 测试（默认 M676_API_GATEWAY_SHADOW 关闭）",B5,OPEN
+R02,api_shadow,"shadow evaluator 异常可能冒泡改变请求结果",P1,medium,"evaluate_policy 纯函数，无 I/O","B5 异常隔离 + response/status/header 相等测试",B5,OPEN
+R03,api_cache,"现有展示缓存 key 不含 revision/query_mode/price_domain，历史与当前可能串味",P1,high,"各模块自建 key；体检缓存已 A-lite","B6 迁移到 HistoricalApiCacheIdentity，旧 namespace 隔离",B6,OPEN
+R04,api_cache,"revision UNKNOWN 被编造为固定常量后启用跨请求缓存",P1,medium,"historical_api_cache NO_REVISION 仅用于 RAW 标记","B6/B7 revision 缺失即禁用共享缓存",B6,OPEN
+R05,api_cache,"cache value 无 schema envelope，旧值被新代码按新语义解释",P2,medium,none,"B6 value envelope + schema mismatch fail closed",B6,OPEN
+R06,scheduler,"进程重启后任务上下文丢失，重试可能用新 revision 冒充原任务",P1,high,none,"B2 模型 + B3 disposable persistence",B2,OPEN
+R07,scheduler,"重复投递产生第二份有效结果",P1,medium,"build_idempotency_key 契约存在","B3 unique idempotency + payload hash 冲突拒绝",B3,OPEN
+R08,scheduler,"worker 崩溃后 RUNNING 任务永久卡死",P1,medium,none,"B3 lease/heartbeat + stale RUNNING recovery scan",B3,OPEN
+R09,scheduler,"状态更新非原子，出现部分写入",P2,medium,none,"B3 单事务 claim/transition + terminal guard",B3,OPEN
+R10,cli,"123 个脚本退出码 legacy，异常可返回 0",P2,high,"仅 2 个 backtest opt-in","B8 typed result + 3-5 个 allowlist opt-in，其余不动",B8,OPEN
+R11,cli,"Windows 子进程退出码丢失或 stdout/stderr 混淆",P2,medium,"M6.7.5 已有 2 个脚本测试","B8 PowerShell/CMD 子进程测试",B8,OPEN
+R12,artifact,"无 KeyProvider，密钥由调用方裸传，key_id 无状态",P1,high,"verify_artifact expected_key_id 字符串比对","B9 KeyProvider + rotation/revocation，合成 key",B9,OPEN
+R13,artifact,"旧有效 artifact 可无限重放",P1,high,"已文档化限制","B9 append-only disposable ledger + 重放识别",B9,OPEN
+R14,artifact,"ledger rollback/restore 后无法发现已接受记录被撤回",P1,medium,none,"B9 sequence + previous_entry_hash + 恢复校验",B9,OPEN
+R15,status,"AUTHORIZATION_REQUIRED / PARAMETER_ERROR 只有分类无 registry 条目，未知状态被降级为 DATA_GAP",P2,high,"category_for 默认 DATA_GAP","B10 分层 registry + 转换矩阵 + fail closed",B10,OPEN
+R16,status,"UNKNOWN/PARTIAL/UNVERIFIED 被映射为 PASS 的风险",P1,low,"status_codes 现有映射未把 UNKNOWN 映射 PASS","B10 显式禁止并测试",B10,OPEN
+R17,performance,"无性能基线，无法判断 shadow/cache/persistence 开销",P2,high,"M6.7.5 BASELINE_UNAVAILABLE","B11 可复现基准（多轮 + INCONCLUSIVE 标注）",B11,OPEN
+R18,integration,"各模块单测通过但全链路未串起来",P1,high,none,"B12 24 场景 synthetic E2E",B12,OPEN
+R19,compatibility,"新增代码意外改变公开 API 响应/状态/默认行为",P0,low,"feature flag 默认关闭设计","B5/B6/B13 响应相等与 flag-off 测试",B13,OPEN
+R20,data_protection,"测试过程误写四个原始库或 staging",P0,low,"disposable tmp_path；B0 before 哈希","B3/B9 强制 tmp_path；B15 after 哈希对比",B15,OPEN
+R21,security,"HMAC key material 进入日志或提交",P0,low,"合成 key 设计","B9 日志脱敏测试 + B15 提交审查",B9,OPEN
+R22,governance,"把 disposable 结果宣称为生产能力（scheduler/key/ledger/PIT）",P1,medium,"任务书禁止项","B16 验收报告显式限制声明",B16,OPEN

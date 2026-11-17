@@ -1,0 +1,18 @@
+{
+  "generated_at": "2026-11-17T08:48:51+08:00",
+  "commit": "087d7090d46305ea7e73dfe0663fee8cda0ed9ce",
+  "branch": "feat/trend-engine-m676-runtime-integration-and-operational-closure",
+  "os": "Windows-11-10.0.26320-SP0",
+  "python": "3.13.13",
+  "cpu": "Intel64 Family 6 Model 197 Stepping 2, GenuineIntel",
+  "cpu_count": 14,
+  "ram_gb": "31.4",
+  "storage": "unknown",
+  "sqlite": "3.50.4",
+  "worker_count": 1,
+  "fixture": "synthetic（无真实供应商/研究库）",
+  "state": "warm",
+  "rounds": 5,
+  "iterations": 100,
+  "command": "python scripts/m676_performance_baseline.py"
+}
