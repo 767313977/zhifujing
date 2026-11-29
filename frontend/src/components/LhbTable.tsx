@@ -2,9 +2,11 @@ import type { LhbItem } from '../api/types'
 import { fmtAmount, fmtNum, fmtPct, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 import Panel from './Panel'
 import SortTh from './SortTh'
 import StockLink from './StockLink'
+import TableCopyActions from './TableCopyActions'
 
 interface LhbTableProps {
   items: LhbItem[]
@@ -28,6 +30,19 @@ const LHB_SORTS: SortSpecs<LhbItem> = {
   interpretation: { value: (item) => item.interpretation, first: 'asc' },
 }
 
+/** 「复制整表」的列口径：与表头一一对应，取原始数字方便在 Excel 里再算 */
+const COPY_COLUMNS: TableColumn<LhbItem>[] = [
+  { label: '代码', value: (item) => item.code },
+  { label: '名称', value: (item) => item.name },
+  { label: '涨跌幅', value: (item) => item.pct_chg },
+  { label: '收盘价', value: (item) => item.close },
+  { label: '净买额', value: (item) => item.net_buy },
+  { label: '买入额', value: (item) => item.buy_amount },
+  { label: '卖出额', value: (item) => item.sell_amount },
+  { label: '上榜原因', value: (item) => item.reason },
+  { label: '解读', value: (item) => item.interpretation },
+]
+
 export default function LhbTable({
   items,
   loading = false,
@@ -50,6 +65,9 @@ export default function LhbTable({
             <span className="ml-2 text-fg-dim">
               {items[0].trade_date} · 同股多原因会重复 · 点列头排序
             </span>
+          )}
+          {!loading && items.length > 0 && (
+            <TableCopyActions rows={shown} columns={COPY_COLUMNS} className="ml-3" />
           )}
         </span>
       }

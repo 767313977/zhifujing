@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, researchApi } from '../api/client'
-import type { ResearchLowStartOut, ResearchSectorOut, ResearchTrendOut } from '../api/types'
+import type {
+  ResearchLowStartOut,
+  ResearchLowStartRow,
+  ResearchSectorOut,
+  ResearchTrendOut,
+  ResearchTrendRow,
+} from '../api/types'
 import Panel from '../components/Panel'
 import Segmented from '../components/Segmented'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
+import type { TableColumn } from '../lib/tableClipboard'
 
 type Tab = 'trend' | 'low' | 'sector'
 
@@ -22,6 +30,60 @@ function num(value: number | null | undefined, digits = 1) {
   if (value == null) return '—'
   return value.toFixed(digits)
 }
+
+/** 趋势表的「依据 / 未满足」整格文案。 */
+function trendNote(row: ResearchTrendRow): string {
+  const parts: string[] = []
+  if (row.reasons?.length) parts.push(row.reasons.join('；'))
+  if (row.unmet?.length) parts.push(`未满足：${row.unmet.join('；')}`)
+  if (row.missing?.length) parts.push(`缺失：${row.missing.join('；')}`)
+  return parts.join(' ｜ ')
+}
+
+/** 低位启动表的「依据」整格文案。 */
+function lowNote(row: ResearchLowStartRow): string {
+  const parts = [row.reasons.join('；')]
+  if (row.missing.length) parts.push(`缺失：${row.missing.join('；')}`)
+  return parts.filter(Boolean).join(' ｜ ')
+}
+
+const TREND_COPY_COLUMNS: TableColumn<ResearchTrendRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '行业', value: (row) => row.industry },
+  { label: '收盘', value: (row) => row.close ?? null },
+  {
+    label: 'RPS20/60/120',
+    value: (row) => `${num(row.rps20)} / ${num(row.rps60)} / ${num(row.rps120)}`,
+  },
+  {
+    label: 'MA20/60/120',
+    value: (row) =>
+      `${num(row.ma20, 2)} / ${num(row.ma60, 2)} / ${num(row.ma120, 2)}`,
+  },
+  { label: '趋势天数', value: (row) => row.trend_days ?? null },
+  { label: '量比', value: (row) => row.amount_ratio20 ?? null },
+  { label: '距高点', value: (row) => row.off_high60 ?? null },
+  { label: '状态', value: (row) => row.state },
+  { label: '依据 / 未满足', value: (row) => trendNote(row) },
+]
+
+const LOW_COPY_COLUMNS: TableColumn<ResearchLowStartRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '行业', value: (row) => row.industry },
+  { label: '收盘', value: (row) => row.close },
+  { label: '区间位置', value: (row) => row.pos_pct },
+  {
+    label: '平台天数/振幅',
+    value: (row) => `${row.platform_days} 天 / ${row.platform_height}%`,
+  },
+  { label: '波动收敛', value: (row) => row.vol_contraction },
+  { label: '量比', value: (row) => row.amount_ratio20 ?? null },
+  { label: 'RPS20', value: (row) => row.rps20 ?? null },
+  { label: '状态', value: (row) => row.state },
+  { label: '依据', value: (row) => lowNote(row) },
+]
 
 /** 成分股完整性状态的简短中文（P0.9-05）。 */
 const BREADTH_LABEL: Record<string, string> = {
@@ -357,6 +419,9 @@ export default function Research() {
 
         {!loading && !error && tab === 'trend' && trend && shown > 0 && (
           <div className="mt-3 overflow-x-auto">
+            <div className="flex justify-end px-3 py-2">
+              <TableCopyActions rows={trendRows} columns={TREND_COPY_COLUMNS} />
+            </div>
             <table className="data-table text-[12px]">
               <thead>
                 <tr>
@@ -420,6 +485,9 @@ export default function Research() {
 
         {!loading && !error && tab === 'low' && low && shown > 0 && (
           <div className="mt-3 overflow-x-auto">
+            <div className="flex justify-end px-3 py-2">
+              <TableCopyActions rows={lowRows} columns={LOW_COPY_COLUMNS} />
+            </div>
             <table className="data-table text-[12px]">
               <thead>
                 <tr>

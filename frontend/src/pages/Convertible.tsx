@@ -8,9 +8,11 @@ import Panel from '../components/Panel'
 import Segmented from '../components/Segmented'
 import SortTh from '../components/SortTh'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtAmount, fmtNum, fmtPct, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /**
  * 可转债：筛选 + 强赎雷达。
@@ -151,6 +153,18 @@ const RADAR_SORTS: SortSpecs<CbRadarRow> = {
 const NO_ROWS: CbScreenRow[] = []
 const NO_RADAR: CbRadarRow[] = []
 
+/** 强赎雷达「复制整表」的列口径：与表头同序，转债拆成代码 / 名称两列 */
+const RADAR_COPY_COLUMNS: TableColumn<CbRadarRow>[] = [
+  { label: '转债代码', value: (row) => row.bond_code },
+  { label: '转债名称', value: (row) => row.bond_name },
+  { label: '价格', value: (row) => row.close },
+  { label: '溢价', value: (row) => row.premium_pct },
+  { label: '状态', value: (row) => row.redeem_status },
+  { label: '最后交易日', value: (row) => row.last_trade_date },
+  { label: '剩余天数', value: (row) => row.days_left },
+  { label: '强赎计数', value: (row) => row.redeem_count },
+]
+
 /** 计数：窗口不完整时写「≥n」，别假装精确。 */
 function countText(value: number | null, complete: boolean): string {
   if (value == null) return '—'
@@ -252,6 +266,35 @@ export default function Convertible() {
 
   const [sort, rows] = useSort(data?.items ?? NO_ROWS, SCREEN_SORTS, { key: null })
   const [radarSort, radarRows] = useSort(radar?.items ?? NO_RADAR, RADAR_SORTS, { key: null })
+
+  /** 筛选表「复制整表」的列口径：与表头同序，评分列只在 T+0 预设出现，
+      转债 / 正股两格各拆成代码与名称（两边的代码都带上） */
+  const screenCopyColumns = useMemo<TableColumn<CbScreenRow>[]>(() => {
+    const columns: TableColumn<CbScreenRow>[] = []
+    if (preset === 't0') {
+      columns.push({ label: '评分', value: (row) => row.score })
+    }
+    columns.push(
+      { label: '转债代码', value: (row) => row.bond_code },
+      { label: '转债名称', value: (row) => row.bond_name },
+      { label: '正股代码', value: (row) => row.stock_code },
+      { label: '正股名称', value: (row) => row.stock_name },
+      { label: '价格', value: (row) => row.close },
+      { label: '涨跌', value: (row) => row.pct_chg },
+      { label: '溢价', value: (row) => row.premium_pct },
+      { label: '双低', value: (row) => row.double_low },
+      { label: '转股价值', value: (row) => row.conv_value },
+      { label: 'YTM', value: (row) => row.ytm_pct },
+      { label: '剩余', value: (row) => row.remain_size },
+      { label: '年限', value: (row) => row.years_left },
+      { label: '评级', value: (row) => row.rating },
+      { label: '成交额', value: (row) => row.amount },
+      { label: '强赎', value: (row) => row.redeem_count },
+      { label: '下修', value: (row) => row.revise_count },
+      { label: '标签', value: (row) => [...row.labels, ...row.risks].join('、') },
+    )
+    return columns
+  }, [preset])
 
   const asOf = data?.as_of ?? radar?.as_of ?? null
 
@@ -363,7 +406,15 @@ export default function Convertible() {
                   }
                 />
               ) : (
-                <div className="overflow-x-auto">
+                <>
+                  <div className="flex justify-end border-b border-line-soft px-4 py-1.5">
+                    <TableCopyActions
+                      rows={rows}
+                      columns={screenCopyColumns}
+                      getCode={(row) => row.bond_code}
+                    />
+                  </div>
+                  <div className="overflow-x-auto">
                   <table className="grid-table">
                     <thead>
                       <tr>
@@ -499,7 +550,8 @@ export default function Convertible() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                  </div>
+                </>
               )}
 
               {/* 后端单次最多返回 200 行：命中数大于表格行数时要说清楚，
@@ -534,6 +586,13 @@ export default function Convertible() {
                 公告之后按约 100 元赎回，没转股的会在几天里亏掉 20%~30%。「强赎临近」是近 30 日
                 转股价值站上 130% 的天数（≥10 天开始预警，条款阈值是 15/30）。
               </p>
+              <div className="flex justify-end border-b border-line-soft px-4 py-1.5">
+                <TableCopyActions
+                  rows={radarRows}
+                  columns={RADAR_COPY_COLUMNS}
+                  getCode={(row) => row.bond_code}
+                />
+              </div>
               <div className="overflow-x-auto">
                 <table className="grid-table">
                   <thead>

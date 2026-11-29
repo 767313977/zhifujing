@@ -8,15 +8,18 @@ import type {
   PatternTrackCohort,
   PatternTrackDetail,
   PatternTrackPoint,
+  PatternTrackStock,
 } from '../api/types'
 import Alert from '../components/Alert'
 import Layout from '../components/Layout'
 import Panel from '../components/Panel'
 import Segmented from '../components/Segmented'
 import SortTh from '../components/SortTh'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtInt, fmtNum, fmtPct, fmtShortDate, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /**
  * 可选的循环个数（= 看最近几个筛选日）。单位是**有命中记录的交易日数**。
@@ -42,6 +45,19 @@ const MILESTONES = [5, 10, 20, 30]
 /** 从 points 里取某个里程碑那天的点（没走到就是 undefined）。 */
 function pointAt(cohort: PatternTrackCohort, day: number): PatternTrackPoint | undefined {
   return cohort.points.find((item) => item.day === day)
+}
+
+/** 明细表的复制列：代码 / 名称 + 逐日涨跌幅（表头与「第 n 日」一致）。 */
+function detailCopyColumns(trackDays: number): TableColumn<PatternTrackStock>[] {
+  const columns: TableColumn<PatternTrackStock>[] = [
+    { label: '代码', value: (row) => row.code },
+    { label: '名称', value: (row) => row.name },
+  ]
+  for (let index = 0; index < trackDays; index += 1) {
+    const day = index + 1
+    columns.push({ label: `第 ${day} 日`, value: (row) => row.pct[index] ?? null })
+  }
+  return columns
 }
 
 /** 成绩单里的收益档位（与后端 `pattern_track.HORIZONS` 一致）。 */
@@ -200,6 +216,13 @@ export default function PatternTrackPage() {
                 : detail
                   ? `进度 ${detail.progress}/${detail.track_days} · 每列是该交易日的当日涨跌幅`
                   : '—'}
+              {!detailLoading && detail && detail.rows.length > 0 && (
+                <TableCopyActions
+                  rows={detail.rows}
+                  columns={detailCopyColumns(detail.track_days)}
+                  className="ml-3"
+                />
+              )}
             </span>
           }
           delay={40}

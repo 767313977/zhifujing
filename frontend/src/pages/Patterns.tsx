@@ -20,12 +20,13 @@ import Panel from '../components/Panel'
 import { phaseTone } from '../lib/phase'
 import Segmented from '../components/Segmented'
 import SortTh from '../components/SortTh'
-import { copyText } from '../lib/clipboard'
+import TableCopyActions from '../components/TableCopyActions'
 import { boardOf, fmtAmount, fmtInt, fmtNum, fmtPct, fmtShortDate, toneOf } from '../lib/format'
 import type { Board } from '../lib/format'
 import { K_VIEWS, useKLine } from '../lib/klinePeriod'
 import { sortRows } from '../lib/sort'
 import type { SortDir, SortProps, SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 import { rememberStockList } from '../lib/stockNav'
 
 /**
@@ -622,15 +623,6 @@ export default function Patterns() {
   // fq='qfq' 固定前复权序列 —— 引擎就是在这条序列上判定的，用不复权图画线会在
   // 除权股上把关键位画错高度。**传了 fq 就不再渲染复权菜单**（`fqAdjustable` 为 false）
   const kline = useKLine(active ?? '', { fq: 'qfq' })
-  // 「复制代码」的瞬时反馈：成功后按钮文案换成「已复制」，1.6 秒复原
-  const [copied, setCopied] = useState(false)
-  // 反馈复原定时器：卸载时清掉，否则页面已经没了还会触发一次 setState
-  const copiedTimer = useRef<number | null>(null)
-  useEffect(() => {
-    return () => {
-      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current)
-    }
-  }, [])
 
   // 写回 URL。replace 而不是 push：点一行就塞一条历史的话，退出这页要按很多次返回
   useEffect(() => {
@@ -931,23 +923,42 @@ export default function Patterns() {
     setPhases([])
   }
 
-  /**
-   * 把当前筛选结果的代码复制下来（每行一个），方便导进同花顺的自选股。
-   * 实现见 `lib/clipboard.copyText`，这里只负责失败提示与「已复制」状态。
-   */
-  const copyCodes = useCallback(() => {
-    if (!copyText(visible.map((stock) => stock.code).join('\n'))) {
-      setError('复制失败：浏览器不允许，手动选中列表里的代码吧')
-      return
-    }
-    setCopied(true)
-    // 连点复制时以最后一次为准：先清旧定时器，避免文案提前复原
-    if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current)
-    copiedTimer.current = window.setTimeout(() => {
-      copiedTimer.current = null
-      setCopied(false)
-    }, 1600)
-  }, [visible])
+  // 「复制整表」的列口径：与表头一一对应，取原始值方便在 Excel 里再算。
+  // 代码与名称原本挤在一格里，导出时拆成两列；因子分 / 信号日只在该列出现时导出。
+  const copyColumns: TableColumn<PatternStock>[] = [
+    { label: '评分', value: (stock) => stock.score },
+    ...(order === 'factor'
+      ? [{ label: '因子分', value: (stock: PatternStock) => stock.factor_score }]
+      : []),
+    { label: '代码', value: (stock) => stock.code },
+    { label: '名称', value: (stock) => stock.name },
+    ...(days > 1
+      ? [{ label: '信号日', value: (stock: PatternStock) => stock.trade_date }]
+      : []),
+    { label: '阶段判定', value: (stock) => stock.phase_label },
+    {
+      label: '趋势模板',
+      value: (stock) =>
+        stock.trend_template == null ? null : stock.trend_template ? '✓' : '✗',
+    },
+    {
+      label: '板块',
+      value: (stock) => (stock.sectors.length === 0 ? null : stock.sectors.join(' / ')),
+    },
+    { label: '行业', value: (stock) => stock.industry },
+    {
+      label: '命中形态',
+      value: (stock) =>
+        stock.patterns.length === 0
+          ? null
+          : stock.patterns.map((item) => item.pattern_name).join(' · '),
+    },
+    { label: '最新价', value: (stock) => stock.close },
+    { label: '涨跌幅', value: (stock) => stock.pct_chg },
+    { label: '成交额', value: (stock) => stock.amount },
+    { label: '日均额', value: (stock) => stock.avg_amount },
+    { label: '市值', value: (stock) => stock.total_mv },
+  ]
 
   /**
    * 这一屏的「应有条数」与截断判定。
@@ -1510,15 +1521,8 @@ export default function Patterns() {
                   {' '}· 已加载 {fmtInt(hits.length)} 行中 ✓ {fmtInt(trendCount)} 行
                 </span>
               )}
-              {visible.length > 0 && (
-                <button
-                  type="button"
-                  onClick={copyCodes}
-                  title="每行一个代码，可直接粘进同花顺的「导入自选股」"
-                  className="ml-3 border border-line px-2 py-[2px] text-[13px] text-fg-dim transition-colors hover:border-fg-dim hover:text-fg"
-                >
-                  {copied ? '已复制' : `复制 ${visible.length} 个代码`}
-                </button>
+              {shown.length > 0 && (
+                <TableCopyActions rows={shown} columns={copyColumns} className="ml-3" />
               )}
             </span>
           }

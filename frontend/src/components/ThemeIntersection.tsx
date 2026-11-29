@@ -10,13 +10,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
-import type { SectorQuote, ThemeSearch } from '../api/types'
+import type { SectorQuote, ThemeSearch, ThemeSearchStock } from '../api/types'
 import LoadState from './LoadState'
 import Panel from './Panel'
 import QuickResearch from './QuickResearch'
 import Segmented from './Segmented'
 import StockLink from './StockLink'
+import TableCopyActions from './TableCopyActions'
 import { fmtInt } from '../lib/format'
+import type { TableColumn } from '../lib/tableClipboard'
 
 const LIMIT = 50
 const MAX_SECTORS = 10
@@ -50,6 +52,15 @@ const MARKET_ITEMS = [
   { key: 'sh' as const, label: '沪' },
   { key: 'sz' as const, label: '深' },
   { key: 'bj' as const, label: '北' },
+]
+
+/** 「复制整表」的列口径：与表头一一对应（不导出「研究」操作列） */
+const COPY_COLUMNS: TableColumn<ThemeSearchStock>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '命中题材', value: (row) => row.sectors.map((item) => item.name).join('、') },
+  { label: '命中数', value: (row) => row.match_count },
+  { label: '当日涨停', value: (row) => row.limit_up_consecutive },
 ]
 
 function statusTone(status: string): string {
@@ -184,7 +195,23 @@ export default function ThemeIntersection({
   const fetchedText = data?.fetched_at ? data.fetched_at.slice(0, 16).replace('T', ' ') : '—'
 
   return (
-    <Panel title="题材交叉" meta={<span className="num">{meta}</span>} delay={220}>
+    <Panel
+      title="题材交叉"
+      meta={
+        <span className="num">
+          {meta}
+          {!loading &&
+            !error &&
+            data !== null &&
+            data.quality.status !== 'NOT_COLLECTED' &&
+            data.quality.status !== 'UNVERIFIABLE' &&
+            data.items.length > 0 && (
+              <TableCopyActions rows={data.items} columns={COPY_COLUMNS} className="ml-3" />
+            )}
+        </span>
+      }
+      delay={220}
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft px-3 py-2 text-[12px]">
         <Segmented value={mode} items={MODE_ITEMS} onChange={changeMode} />
         <Segmented value={market} items={MARKET_ITEMS} onChange={changeMarket} />

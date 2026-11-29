@@ -6,9 +6,11 @@ import Alert from '../components/Alert'
 import Layout from '../components/Layout'
 import Panel from '../components/Panel'
 import SortTh from '../components/SortTh'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtAmount, fmtPct, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /**
  * 表格最多渲染多少行。这一页最多约 2000 行、11 列，全量进 DOM 切筛选都卡；
@@ -71,6 +73,29 @@ const DRILL_SORTS: SortSpecs<IndustryStock> = {
 }
 
 const NO_DRILL_ITEMS: IndustryStock[] = []
+
+const ANOMALY_COPY_COLUMNS: TableColumn<AnomalyRow>[] = [
+  { label: '板块', value: (row) => row.sector },
+  { label: '日期', value: (row) => row.date },
+  { label: '时间', value: (row) => row.time },
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '类型', value: (row) => row.type },
+  { label: '连板', value: (row) => row.board },
+  { label: '涨幅%', value: (row) => row.pct },
+  { label: '总市值', value: (row) => row.cap },
+  { label: '涨停原因', value: (row) => row.reason },
+  { label: '同批异动', value: (row) => row.cohort.join('、') },
+]
+
+const DRILL_COPY_COLUMNS: TableColumn<IndustryStock>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '收盘', value: (row) => row.close },
+  { label: '涨幅%', value: (row) => row.pct_chg },
+  { label: '成交额', value: (row) => row.amount },
+  { label: '总市值', value: (row) => row.cap },
+]
 
 /**
  * 个股异动：把最近若干个交易日的涨停 / 涨停炸板 / 中大阳线摊成一张图。
@@ -251,6 +276,9 @@ export default function AnomalyPage() {
     <span className="num">
       {data.start} ~ {data.end} · {data.filter} · {data.source} · 生成于{' '}
       {data.generated_at} · 题材启动板块日 {data.theme_start_days}
+      {!loading && shown.length > 0 && (
+        <TableCopyActions rows={shown} columns={ANOMALY_COPY_COLUMNS} className="ml-3" />
+      )}
     </span>
   ) : (
     '加载中…'
@@ -346,6 +374,9 @@ export default function AnomalyPage() {
                     ? `${drillData.trade_date ?? drill.date} · ${drillData.count} 只`
                     : ''}
               </span>
+              {!drillError && !drillLoading && drillData && drillRows.length > 0 && (
+                <TableCopyActions rows={drillRows} columns={DRILL_COPY_COLUMNS} className="ml-2" />
+              )}
               <button
                 type="button"
                 onClick={() => setDrill(null)}

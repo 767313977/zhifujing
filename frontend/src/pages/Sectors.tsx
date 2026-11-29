@@ -28,6 +28,7 @@ import { FLOW_SPANS, ROTATION_SPANS } from '../lib/sectorSpans'
 import SortTh from '../components/SortTh'
 import StockLink from '../components/StockLink'
 import QuickResearch from '../components/QuickResearch'
+import TableCopyActions from '../components/TableCopyActions'
 import ThemeBoardPanel from '../components/ThemeBoardPanel'
 import SectorResonance from '../components/SectorResonance'
 import ThemeIntersection from '../components/ThemeIntersection'
@@ -44,6 +45,7 @@ import {
 import { fmtAmount, fmtInt, fmtNum, fmtPct, fmtShortDate, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 import { rememberStockList } from '../lib/stockNav'
 
 const TAXONOMIES: { key: SectorTaxonomy; label: string }[] = [
@@ -1234,76 +1236,94 @@ const MEMBER_SORTS: SortSpecs<SectorMembers['members'][number]> = {
   consecutive: { value: (stock) => stock.consecutive ?? 0 },
 }
 
+/** 「复制整表」的列口径：与表头一一对应，取原始值方便在 Excel 里再算 */
+const MEMBER_COPY_COLUMNS: TableColumn<SectorMembers['members'][number]>[] = [
+  { label: '代码', value: (stock) => stock.code },
+  { label: '名称', value: (stock) => stock.name },
+  { label: '涨跌幅', value: (stock) => stock.pct_chg },
+  { label: '最新价', value: (stock) => stock.close },
+  { label: '成交额', value: (stock) => stock.amount },
+  { label: '换手率', value: (stock) => stock.turnover },
+  { label: '连板', value: (stock) => stock.consecutive },
+]
+
 function MemberTable({ members }: { members: SectorMembers['members'] }) {
   // 首屏不排，保持后端顺序（已按涨跌幅降序）；点列头才排
   const [sort, shown] = useSort(members, MEMBER_SORTS, { key: null })
 
   return (
-    <div className="max-h-[420px] overflow-auto">
-      <table className="grid-table">
-        <thead>
-          <tr>
-            <SortTh sortKey="code" {...sort}>代码</SortTh>
-            <SortTh sortKey="name" align="left" {...sort}>名称</SortTh>
-            <SortTh sortKey="pct_chg" {...sort}>涨跌幅</SortTh>
-            <SortTh sortKey="close" {...sort}>最新价</SortTh>
-            <SortTh sortKey="amount" {...sort}>成交额</SortTh>
-            <SortTh sortKey="turnover" {...sort}>换手率</SortTh>
-            <SortTh sortKey="consecutive" {...sort}>连板</SortTh>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((stock) => (
-            <tr
-              key={stock.code}
-              onClick={() => {
-                // 点行时把当前板块成分股存下，个股页就能 ← → 前后翻
-                rememberStockList(shown.map((item) => item.code))
-              }}
-            >
-              <td className="!text-left">
-                {/* 代码与名称都是入口：用户读的是名称，只有代码可点的话，
-                    点名称会「什么都不发生」，看着就像页面上没有日K可看 */}
-                <StockLink code={stock.code} className="num text-fg-muted">
-                  {stock.code}
-                </StockLink>
-              </td>
-              <td className="!text-left">
-                <StockLink code={stock.code}>{stock.name ?? stock.code}</StockLink>
-                <QuickResearch code={stock.code} />
-              </td>
-              <td>
-                <span className={`num ${toneOf(stock.pct_chg)}`}>
-                  {fmtPct(stock.pct_chg)}
-                </span>
-              </td>
-              <td>
-                <span className="num">{fmtNum(stock.close, 2)}</span>
-              </td>
-              <td>
-                <span className="num text-fg-muted">{fmtAmount(stock.amount)}</span>
-              </td>
-              <td>
-                <span className="num text-fg-muted">
-                  {fmtNum(stock.turnover, 2, '%')}
-                </span>
-              </td>
-              <td>
-                {stock.consecutive ? (
-                  <span
-                    className={`num ${stock.consecutive >= 3 ? 'text-accent' : 'text-up'}`}
-                  >
-                    {stock.consecutive} 板
-                  </span>
-                ) : (
-                  <span className="num text-fg-dim">—</span>
-                )}
-              </td>
+    <>
+      {shown.length > 0 && (
+        <div className="flex justify-end px-4 py-1.5">
+          <TableCopyActions rows={shown} columns={MEMBER_COPY_COLUMNS} className="ml-3" />
+        </div>
+      )}
+      <div className="max-h-[420px] overflow-auto">
+        <table className="grid-table">
+          <thead>
+            <tr>
+              <SortTh sortKey="code" {...sort}>代码</SortTh>
+              <SortTh sortKey="name" align="left" {...sort}>名称</SortTh>
+              <SortTh sortKey="pct_chg" {...sort}>涨跌幅</SortTh>
+              <SortTh sortKey="close" {...sort}>最新价</SortTh>
+              <SortTh sortKey="amount" {...sort}>成交额</SortTh>
+              <SortTh sortKey="turnover" {...sort}>换手率</SortTh>
+              <SortTh sortKey="consecutive" {...sort}>连板</SortTh>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {shown.map((stock) => (
+              <tr
+                key={stock.code}
+                onClick={() => {
+                  // 点行时把当前板块成分股存下，个股页就能 ← → 前后翻
+                  rememberStockList(shown.map((item) => item.code))
+                }}
+              >
+                <td className="!text-left">
+                  {/* 代码与名称都是入口：用户读的是名称，只有代码可点的话，
+                      点名称会「什么都不发生」，看着就像页面上没有日K可看 */}
+                  <StockLink code={stock.code} className="num text-fg-muted">
+                    {stock.code}
+                  </StockLink>
+                </td>
+                <td className="!text-left">
+                  <StockLink code={stock.code}>{stock.name ?? stock.code}</StockLink>
+                  <QuickResearch code={stock.code} />
+                </td>
+                <td>
+                  <span className={`num ${toneOf(stock.pct_chg)}`}>
+                    {fmtPct(stock.pct_chg)}
+                  </span>
+                </td>
+                <td>
+                  <span className="num">{fmtNum(stock.close, 2)}</span>
+                </td>
+                <td>
+                  <span className="num text-fg-muted">{fmtAmount(stock.amount)}</span>
+                </td>
+                <td>
+                  <span className="num text-fg-muted">
+                    {fmtNum(stock.turnover, 2, '%')}
+                  </span>
+                </td>
+                <td>
+                  {stock.consecutive ? (
+                    <span
+                      className={`num ${stock.consecutive >= 3 ? 'text-accent' : 'text-up'}`}
+                    >
+                      {stock.consecutive} 板
+                    </span>
+                  ) : (
+                    <span className="num text-fg-dim">—</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
 }
 

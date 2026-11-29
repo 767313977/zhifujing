@@ -21,7 +21,9 @@ import Layout from '../components/Layout'
 import Panel from '../components/Panel'
 import QuickResearch from '../components/QuickResearch'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtNum, fmtPct } from '../lib/format'
+import type { TableColumn } from '../lib/tableClipboard'
 
 const STATUS_LABEL: Record<string, string> = {
   VERIFIED: '可验证',
@@ -66,6 +68,21 @@ const SOURCE_LABEL: Record<string, string> = {
 
 const FIELD_CLASS =
   'border border-line bg-ink-900 px-2 py-[3px] text-[13px] text-fg outline-none focus:border-fg-dim'
+
+/** 逐券明细的复制列：代码 / 名称分开，其余按表头取原始值（不含「研究」操作列）。 */
+const ROW_COPY_COLUMNS: TableColumn<ResonanceRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '状态', value: (row) => row.state_label || STATE_LABEL[row.state] || row.state },
+  { label: '连板', value: (row) => row.consecutive },
+  { label: '已观测题材', value: (row) => (row.sector_codes.length ? row.sector_codes.join('、') : null) },
+  { label: 'D 涨跌幅', value: (row) => row.pct_chg },
+  { label: 'D+1', value: (row) => row.outcome_pct_chg },
+  {
+    label: '再涨停',
+    value: (row) => (row.limit_up_again == null ? '不可验证' : row.limit_up_again ? '是' : '否'),
+  },
+]
 
 function Status({ value }: { value: string }) {
   return <span className={STATUS_TONE[value] ?? 'text-fg-muted'}>{STATUS_LABEL[value] ?? value}</span>
@@ -144,6 +161,9 @@ function RowTable({ rows, asOf }: { rows: ResonanceRow[]; asOf: string }) {
   }
   return (
     <div className="overflow-auto">
+      <div className="flex justify-end px-3 py-2">
+        <TableCopyActions rows={rows} columns={ROW_COPY_COLUMNS} />
+      </div>
       <table className="grid-table min-w-full text-[12px]" data-testid="workbench-rows">
         <thead>
           <tr>

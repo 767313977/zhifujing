@@ -28,10 +28,21 @@ export interface StockCodeCopyResult {
 export function buildStockCodeClipboardText(
   rows: readonly Pick<LimitStock, 'code'>[],
 ): StockCodeCopyResult {
+  return buildCodeClipboardText(rows, (row) => row?.code)
+}
+
+/**
+ * 通用版本：行对象不一定是 `LimitStock`（自选、龙虎榜、持仓……字段各不相同），
+ * 由调用方给出取代码的方法。规则与上面完全一致。
+ */
+export function buildCodeClipboardText<T>(
+  rows: readonly T[],
+  getCode: (row: T) => string | null | undefined,
+): StockCodeCopyResult {
   const codes: string[] = []
   let skippedCount = 0
   for (const row of rows) {
-    const code = normalizeStockCode(row?.code)
+    const code = normalizeStockCode(getCode(row))
     if (code === null) {
       skippedCount += 1
       continue

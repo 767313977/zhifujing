@@ -17,10 +17,12 @@ import LoadState from '../components/LoadState'
 import Panel from '../components/Panel'
 import Segmented from '../components/Segmented'
 import SortTh from '../components/SortTh'
+import TableCopyActions from '../components/TableCopyActions'
 import { AXIS_LABEL, AXIS_LINE, CHART, GRID, LEGEND, SERIES_PALETTE, SPLIT_LINE, TOOLTIP } from '../lib/chart'
 import { fmtAmount, fmtNum, fmtPct, fmtShortDate, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /**
  * ETF 筛选（2026-10-31 加）。
@@ -55,6 +57,23 @@ const SCREEN_SORTS: SortSpecs<EtfRow> = {
   flow20: { value: (row) => row.flow20 },
   volatility: { value: (row) => row.volatility, first: 'asc' },
 }
+
+/** 筛选表「复制整表」的列口径：与表头同序，ETF 那一格拆成代码 / 名称两列 */
+const COPY_COLUMNS: TableColumn<EtfRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '分类', value: (row) => row.category },
+  { label: '价格', value: (row) => row.close },
+  { label: '涨跌', value: (row) => row.pct_chg },
+  { label: '20日', value: (row) => row.ret20 },
+  { label: '60日', value: (row) => row.ret60 },
+  { label: 'RPS60', value: (row) => row.rps60 },
+  { label: '规模', value: (row) => row.scale },
+  { label: '均额', value: (row) => row.avg_amount },
+  { label: '20日净申赎', value: (row) => row.flow20 },
+  { label: '波动率', value: (row) => row.volatility },
+  { label: '标签', value: (row) => [...row.labels, ...row.risks].join('、') },
+]
 
 function NumberField({
   label,
@@ -432,7 +451,11 @@ export default function EtfPage() {
               ) : data.items.length === 0 ? (
                 <LoadState loading={false} emptyText="没有符合条件的 ETF" />
               ) : (
-                <div className="overflow-x-auto">
+                <>
+                  <div className="flex justify-end border-b border-line-soft px-4 py-1.5">
+                    <TableCopyActions rows={rows} columns={COPY_COLUMNS} />
+                  </div>
+                  <div className="overflow-x-auto">
                   <table className="grid-table">
                     <thead>
                       <tr>
@@ -519,7 +542,8 @@ export default function EtfPage() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                  </div>
+                </>
               )}
 
               <p className="px-4 py-3 text-[12px] leading-relaxed text-fg-dim">

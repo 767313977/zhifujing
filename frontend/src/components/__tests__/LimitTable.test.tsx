@@ -1,11 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { LimitStock } from '../../api/types'
 
-const mocks = vi.hoisted(() => ({ copyText: vi.fn() }))
-vi.mock('../../lib/clipboard', () => ({ copyText: mocks.copyText }))
+const mocks = vi.hoisted(() => ({ copyText: vi.fn(), writeClipboard: vi.fn() }))
+vi.mock('../../lib/clipboard', () => ({
+  copyText: mocks.copyText,
+  writeClipboard: mocks.writeClipboard,
+}))
 
 import LimitTable from '../LimitTable'
 
@@ -45,25 +48,34 @@ function renderTable(
 }
 
 function copyButton() {
-  return screen.getByRole('button', { name: /复制/ })
+  const button = document.querySelector('[data-copy="codes"]')
+  if (!(button instanceof HTMLButtonElement)) throw new Error('没有复制代码按钮')
+  return button
 }
 
+beforeEach(() => {
+  mocks.copyText.mockReset()
+  mocks.writeClipboard.mockReset()
+  mocks.writeClipboard.mockImplementation(async (text: string) => mocks.copyText(text))
+})
+
 describe('LimitTable 一键复制全部代码', () => {
-  test('按钮在涨停明细标题行，且整表只有这一个复制按钮', () => {
+  test('代码与整表两个复制按钮都在标题行', () => {
     mocks.copyText.mockReturnValue(true)
     renderTable([stock('002077'), stock('002843')])
-    const button = screen.getByRole('button', { name: /复制当前列表全部 2 只股票的代码/ })
+    const button = copyButton()
     expect(button.closest('.panel-title')).not.toBeNull()
-    expect(screen.getAllByRole('button', { name: /复制/ })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: /复制/ })).toHaveLength(2)
   })
 
-  test('炸板明细 / 跌停明细不渲染批量复制按钮', () => {
+  test('炸板明细 / 跌停明细同样提供复制按钮', () => {
     render(
       <MemoryRouter>
         <LimitTable type="broken" stocks={[stock('002077')]} />
       </MemoryRouter>,
     )
-    expect(screen.queryByRole('button', { name: /复制/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /只股票的代码/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /行为表格文本/ })).toBeTruthy()
   })
 
   test('loading 或空列表时不渲染按钮', () => {
@@ -155,34 +167,41 @@ describe('LimitTable 一键复制全部代码', () => {
     expect(button.getAttribute('title')).toBe('已跳过 1 条没有有效代码的记录')
   })
 
+  test('复制整表：带表头的 TSV，使用当前排序后的完整列表', async () => {
+    mocks.copyText.mockReturnValue(true)
+    renderTable([stock('002843'), stock('002077')])
+
+    fireEvent.click(screen.getByRole('columnheader', { name: /代码/ }))
+    const tableButton = document.querySelector('[data-copy="table"]')
+    if (!(tableButton instanceof HTMLButtonElement)) throw new Error('没有复制整表按钮')
+    fireEvent.click(tableButton)
+
+    await waitFor(() => expect(mocks.writeClipboard).toHaveBeenCalledTimes(1))
+    const text = mocks.writeClipboard.mock.calls[0][0] as string
+    const lines = text.split('\n')
+    expect(lines[0].startsWith('代码\t名称\t行业')).toBe(true)
+    expect(lines[1].startsWith('002077\t票002077')).toBe(true)
+    expect(lines[2].startsWith('002843\t票002843')).toBe(true)
+  })
+
   test('异步写入期间显示「复制中…」且按钮禁用，完成后显示结果', async () => {
     let resolveWrite: (() => void) | undefined
-    const writeText = vi.fn(
+    mocks.writeClipboard.mockImplementation(
       () =>
-        new Promise<void>((resolve) => {
-          resolveWrite = resolve
+        new Promise<boolean>((resolve) => {
+          resolveWrite = () => resolve(true)
         }),
     )
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    })
-    try {
-      renderTable([stock('002077'), stock('002843')])
-      fireEvent.click(copyButton())
+    renderTable([stock('002077'), stock('002843')])
+    fireEvent.click(copyButton())
 
-      const busy = screen.getByRole('button', { name: '复制中…' })
-      expect((busy as HTMLButtonElement).disabled).toBe(true)
-      fireEvent.click(busy)
-      expect(writeText).toHaveBeenCalledTimes(1)
+    const busy = screen.getByRole('button', { name: '复制中…' })
+    expect((busy as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(busy)
+    expect(mocks.writeClipboard).toHaveBeenCalledTimes(1)
 
-      resolveWrite?.()
-      await waitFor(() => expect(screen.getByRole('button', { name: '已复制 2 只' })).toBeTruthy())
-      expect(writeText).toHaveBeenCalledWith('002077\n002843')
-      // navigator 路径成功时不再走 execCommand 兼容路径
-      expect(mocks.copyText).not.toHaveBeenCalled()
-    } finally {
-      delete (navigator as unknown as { clipboard?: unknown }).clipboard
-    }
+    resolveWrite?.()
+    await waitFor(() => expect(screen.getByRole('button', { name: '已复制 2 只' })).toBeTruthy())
+    expect(mocks.writeClipboard).toHaveBeenCalledWith('002077\n002843')
   })
 })

@@ -3,6 +3,7 @@ import { api, isNoDataError } from '../api/client'
 import type {
   AuctionAnomaly as AuctionAnomalyData,
   AuctionAnomalyGroupKey,
+  AuctionAnomalyRow,
   AuctionAnomalySort,
 } from '../api/types'
 import LoadState from './LoadState'
@@ -10,7 +11,9 @@ import Panel from './Panel'
 import QuickResearch from './QuickResearch'
 import SortTh from './SortTh'
 import StockLink from './StockLink'
+import TableCopyActions from './TableCopyActions'
 import { fmtAmount, fmtInt, fmtNum, fmtPct, toneOf } from '../lib/format'
+import type { TableColumn } from '../lib/tableClipboard'
 
 const GROUP_ORDER: AuctionAnomalyGroupKey[] = [
   'prev_limit',
@@ -123,6 +126,33 @@ function prevStatusText(status: string | null, board: number | null): string {
   return '—'
 }
 
+/** 「复制整表」的列口径：与表头一一对应，取原始数字；质量列拼成「竞价 / 承接」 */
+const COPY_COLUMNS: TableColumn<AuctionAnomalyRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  {
+    label: '昨日',
+    value: (row) =>
+      row.prev_limit_status == null
+        ? null
+        : prevStatusText(row.prev_limit_status, row.prev_board_height),
+  },
+  { label: '题材', value: (row) => row.concept },
+  { label: '竞价涨幅', value: (row) => row.auction_pct },
+  { label: '竞价金额', value: (row) => row.auction_amount },
+  { label: '昨日金额', value: (row) => row.yesterday_amount },
+  { label: '竞价额占比', value: (row) => row.auction_amount_ratio },
+  { label: '9:25→9:31 涨幅变化（百分点）', value: (row) => row.pct_change_after_auction },
+  { label: '开盘后涨幅', value: (row) => row.post_open_pct },
+  {
+    label: '质量（竞价 / 承接）',
+    value: (row) =>
+      `竞价 ${QUALITY_LABEL[row.auction_quality_status] ?? row.auction_quality_status} / 承接 ${
+        QUALITY_LABEL[row.post_open_quality_status] ?? row.post_open_quality_status
+      }`,
+  },
+]
+
 /** 排序方向：三个可排序列都是「越大越值得看」，首次点降序。 */
 function nextSort(
   key: AuctionAnomalySort,
@@ -184,6 +214,9 @@ export default function AuctionAnomaly({ date }: { date: string | null }) {
           {data
             ? `${data.trade_date} · 昨日 ${data.prev_trade_date ?? '—'} · 0926 终值 / 0931 承接`
             : '只读本地竞价数据 · 不联网补数'}
+          {data !== null && data.rows.length > 0 && (
+            <TableCopyActions rows={data.rows} columns={COPY_COLUMNS} className="ml-3" />
+          )}
         </span>
       }
       delay={40}

@@ -1,16 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, isNoDataError } from '../api/client'
-import type { PremarketLimitRow, PremarketSummary } from '../api/types'
+import type {
+  PremarketLimitRow,
+  PremarketSummary,
+  PremarketWatchRow,
+  PremarketWudaoRow,
+} from '../api/types'
 import Alert from '../components/Alert'
 import Layout from '../components/Layout'
 import LoadState from '../components/LoadState'
 import Panel from '../components/Panel'
 import SortTh from '../components/SortTh'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtNum, fmtPct, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /**
  * 盘前 / 开盘页（FEAT-PREMARKET，2026-10-31）。
@@ -28,6 +35,50 @@ const LIMIT_SORTS: SortSpecs<PremarketLimitRow> = {
   auction_pct: { value: (row) => row.auction_pct },
   post_open_pct: { value: (row) => row.post_open_pct },
   code: { value: (row) => row.code, first: 'asc' },
+}
+
+const LIMIT_COPY_COLUMNS: TableColumn<PremarketLimitRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '池', value: (row) => row.pool_type },
+  { label: '连板', value: (row) => row.consecutive },
+  { label: '昨收', value: (row) => row.prev_close },
+  { label: '竞价 / 今开', value: (row) => row.auction_pct },
+  { label: '开盘后', value: (row) => row.post_open_pct },
+  { label: '状态', value: (row) => row.status },
+]
+
+const WUDAO_COPY_COLUMNS: TableColumn<PremarketWudaoRow>[] = [
+  { label: '名单', value: (row) => row.pattern_name },
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '评分', value: (row) => row.score },
+  { label: '昨收', value: (row) => row.prev_close },
+  { label: '竞价', value: (row) => row.auction_pct },
+  { label: '关键价', value: (row) => row.key_price },
+  { label: '距关键价', value: (row) => row.vs_key_pct },
+  { label: '状态', value: (row) => wudaoStatus(row) },
+]
+
+const WATCH_COPY_COLUMNS: TableColumn<PremarketWatchRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '最新收盘', value: (row) => row.close },
+  { label: '日涨跌', value: (row) => row.pct_chg },
+  { label: '竞价', value: (row) => row.auction_pct },
+  { label: '开盘后', value: (row) => row.post_open_pct },
+  { label: '标签', value: (row) => (row.tags.length ? row.tags.join('、') : null) },
+]
+
+/** 明日盯 / 预案那一列「状态」的组合文案（与表格渲染保持同一口径）。 */
+function wudaoStatus(row: PremarketWudaoRow): string {
+  const base =
+    row.auction_pct === null
+      ? '未采到竞价'
+      : row.above_key
+        ? '已过关键价'
+        : '未过关键价'
+  return row.break_state ? `${base} · ${row.break_state}` : base
 }
 
 const QUICK_LINKS = [
@@ -155,7 +206,14 @@ export default function Premarket() {
 
         <Panel
           title="昨日涨停 / 炸板今开"
-          meta={<span className="num">{data?.limit_up.length ?? 0} 只</span>}
+          meta={
+            <span className="num">
+              {data?.limit_up.length ?? 0} 只
+              {data && limitRows.length > 0 && (
+                <TableCopyActions rows={limitRows} columns={LIMIT_COPY_COLUMNS} className="ml-3" />
+              )}
+            </span>
+          }
           delay={80}
         >
           {data === null ? (
@@ -227,7 +285,14 @@ export default function Premarket() {
 
         <Panel
           title="明日盯 / 明日预案 · 开盘位置"
-          meta={<span className="num">{data?.wudao.length ?? 0} 只</span>}
+          meta={
+            <span className="num">
+              {data?.wudao.length ?? 0} 只
+              {data && data.wudao.length > 0 && (
+                <TableCopyActions rows={data.wudao} columns={WUDAO_COPY_COLUMNS} className="ml-3" />
+              )}
+            </span>
+          }
           delay={120}
         >
           {data === null ? (
@@ -295,7 +360,18 @@ export default function Premarket() {
 
         <Panel
           title="自选盘前摘要"
-          meta={<span className="num">{data?.watchlist.length ?? 0} 只</span>}
+          meta={
+            <span className="num">
+              {data?.watchlist.length ?? 0} 只
+              {data && data.watchlist.length > 0 && (
+                <TableCopyActions
+                  rows={data.watchlist}
+                  columns={WATCH_COPY_COLUMNS}
+                  className="ml-3"
+                />
+              )}
+            </span>
+          }
           delay={160}
         >
           {data === null ? (

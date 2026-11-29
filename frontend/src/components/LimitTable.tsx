@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { LimitStock, PoolType } from '../api/types'
-import { copyText } from '../lib/clipboard'
 import { fmtAmount, fmtInt, fmtNum, fmtPct, fmtSealTime, toneOf } from '../lib/format'
-import { buildStockCodeClipboardText } from '../lib/limitCodes'
 import { useSort } from '../lib/sort'
 import type { SortSpecs, SortValue } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 import { rememberStockList } from '../lib/stockNav'
 import Panel from './Panel'
 import QuickResearch from './QuickResearch'
 import SortTh from './SortTh'
+import TableCopyActions from './TableCopyActions'
 
 interface LimitTableProps {
   type: PoolType
@@ -50,6 +49,11 @@ interface Column {
    * 两套名字最容易出现「点 A 列排的是 B 列」。
    */
   sortValue?: (stock: LimitStock) => SortValue
+  /**
+   * 「复制整表」用的值。默认复用 `sortValue`（数字列给原始数字，Excel 能直接算）。
+   * 展示文案与排序值不一致的列（几天几板、封板时间）在这里单独给。
+   */
+  exportValue?: (stock: LimitStock) => string | number | null | undefined
 }
 
 /** `th` 与 `td` 共用的窄屏隐藏类。**不要再在两处各写一遍字符串**，写歪一处就错位。 */
@@ -192,6 +196,7 @@ function buildColumns(
                 {s.reason ?? '—'}
               </span>
             ),
+            exportValue: (s: LimitStock) => s.reason,
           },
         ]
       : []),
@@ -235,6 +240,8 @@ function buildColumns(
             : '—'}
         </span>
       ),
+      exportValue: (s) =>
+        s.board_count != null ? `${fmtInt(s.board_days)}天${fmtInt(s.board_count)}板` : '',
       sortValue: (s) => s.board_count,
     })
   }
@@ -253,12 +260,14 @@ function buildColumns(
       key: 'continuous',
       label: '连续跌停',
       render: (s) => <span className="num text-down">{fmtInt(s.consecutive)}</span>,
+      exportValue: (s) => s.consecutive,
       sortValue: (s) => s.consecutive,
     })
     columns.push({
       key: 'last_seal',
       label: '末封',
       render: (s) => <span className="num text-fg-muted">{fmtSealTime(s.last_seal_time)}</span>,
+      exportValue: (s) => fmtSealTime(s.last_seal_time),
       // 封板时间是**零填充的紧凑串** `093101`（不是 `09:31:00`）。定长，按字符串排即等价于按时间排
       sortValue: (s) => s.last_seal_time,
     })
@@ -267,6 +276,7 @@ function buildColumns(
       key: 'first_seal',
       label: '首封',
       render: (s) => <span className="num text-fg-muted">{fmtSealTime(s.first_seal_time)}</span>,
+      exportValue: (s) => fmtSealTime(s.first_seal_time),
       sortValue: (s) => s.first_seal_time,
     })
     /* 「最后封板」：涨停当天的**最后一次封板时间**。炸过板又回封的票，它与「首封」
@@ -279,6 +289,7 @@ function buildColumns(
         render: (s) => (
           <span className="num text-fg-muted">{fmtSealTime(s.last_seal_time)}</span>
         ),
+        exportValue: (s) => fmtSealTime(s.last_seal_time),
         sortValue: (s) => s.last_seal_time,
       })
     }
@@ -326,25 +337,6 @@ function buildColumns(
   return columns
 }
 
-type CopyPhase = 'idle' | 'copying' | 'success' | 'error' | 'empty'
-
-/**
- * 写入剪贴板。优先 `navigator.clipboard`（安全上下文下才有，异步、能给出
- * 「复制中」），失败或不存在时退回项目统一的 `copyText`（`http://IP:8080`
- * 这类非安全上下文只有它可用）。返回是否成功，**绝不把失败当成功**。
- */
-async function writeClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // NotAllowedError / 页面失焦 / 权限被拒：继续走兼容路径，最终以 copyText 结果为准
-    }
-  }
-  return copyText(text)
-}
-
 /** 把列定义里的 sortValue 收集成排序口径。左对齐的按升序起手（代码、名称、行业） */
 function buildSpecs(columns: Column[]): SortSpecs<LimitStock> {
   const specs: SortSpecs<LimitStock> = {}
@@ -377,80 +369,12 @@ export default function LimitTable({
   // 首屏不排（key 为 null），保持后端顺序：涨停池的默认顺序本身有意义
   const [sort, shown] = useSort(stocks, buildSpecs(columns), { key: null })
 
-  // 「一键复制代码」的状态：成功 / 失败 / 无可复制都短暂占用按钮文案，随后复原
-  const [copyPhase, setCopyPhase] = useState<CopyPhase>('idle')
-  const [copiedCount, setCopiedCount] = useState(0)
-  const [skippedCount, setSkippedCount] = useState(0)
-  // 反馈复原定时器：卸载时清掉，否则组件已经没了还会触发一次 setState
-  const copyTimer = useRef<number | null>(null)
-  // 异步写入期间挡住重复点击（同步 copyText 路径下这段窗口为 0）
-  const copying = useRef(false)
-  // 卸载后不再 setState：`navigator.clipboard` 的 await 可能晚于组件销毁
-  const alive = useRef(true)
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
-    }
-  }, [])
-
-  const settleCopy = useCallback((phase: CopyPhase, count: number, skipped: number) => {
-    if (!alive.current) return
-    setCopyPhase(phase)
-    setCopiedCount(count)
-    setSkippedCount(skipped)
-    // 连点复制时以最后一次为准：先清旧定时器，避免文案提前复原
-    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
-    // 失败 / 空列表的文案更长，多留一点时间让人看清
-    const linger = phase === 'success' ? 1800 : 3000
-    copyTimer.current = window.setTimeout(() => {
-      copyTimer.current = null
-      setCopyPhase('idle')
-    }, linger)
-  }, [])
-
-  /**
-   * 把**当前显示顺序**的完整代码列表复制下来（每行一个），方便导进同花顺的自选股。
-   *
-   * 数据源是 `shown`：父组件已按题材 / 行业筛过一遍，`useSort` 只改顺序、
-   * 不增删行，所以它就是用户眼前这份名单。点击瞬间同步取快照，之后即使
-   * 用户切换分类，本次复制也不会混入新数据。不读 DOM、不发请求。
-   */
-  const copyCodes = useCallback(async () => {
-    if (copying.current) return
-    const { text, copiedCount: count, skippedCount: skipped } = buildStockCodeClipboardText(shown)
-    // 没有一条有效代码：不碰剪贴板，也不假装复制成功
-    if (count === 0) {
-      settleCopy('empty', 0, skipped)
-      return
-    }
-    copying.current = true
-    if (alive.current) setCopyPhase('copying')
-    const ok = await writeClipboard(text)
-    copying.current = false
-    settleCopy(ok ? 'success' : 'error', count, skipped)
-  }, [shown, settleCopy])
-
-  const copyLabel =
-    copyPhase === 'copying'
-      ? '复制中…'
-      : copyPhase === 'success'
-        ? `已复制 ${copiedCount} 只`
-        : copyPhase === 'error'
-          ? '复制失败，请检查浏览器权限'
-          : copyPhase === 'empty'
-            ? '当前列表没有可复制的股票代码'
-            : '复制全部代码'
-
-  const copyStatus =
-    copyPhase === 'success'
-      ? `已复制 ${copiedCount} 只${skippedCount > 0 ? `，跳过 ${skippedCount} 条无效代码` : ''}`
-      : copyPhase === 'error'
-        ? '复制失败，请检查浏览器权限'
-        : copyPhase === 'empty'
-          ? '当前列表没有可复制的股票代码'
-          : ''
+  // 「复制整表」的列口径：默认用排序值（原始数字），展示文案不同的列已在
+  // buildColumns 里单独给了 exportValue
+  const copyColumns: TableColumn<LimitStock>[] = columns.map((column) => ({
+    label: column.label,
+    value: column.exportValue ?? column.sortValue ?? (() => ''),
+  }))
 
   return (
     <Panel
@@ -461,30 +385,7 @@ export default function LimitTable({
           {!loading && stocks.length > 0 && (
             <>
               <span className="ml-2 text-fg-dim">点名称看日 K · 点列头排序</span>
-              {/* 只给「涨停明细」：跌停 / 炸板明细不提供批量复制 */}
-              {type === 'up' && (
-                <button
-                  type="button"
-                  onClick={copyCodes}
-                  disabled={copyPhase === 'copying'}
-                  aria-label={
-                    copyPhase === 'idle'
-                      ? `复制当前列表全部 ${shown.length} 只股票的代码`
-                      : undefined
-                  }
-                  title={
-                    copyPhase === 'success' && skippedCount > 0
-                      ? `已跳过 ${skippedCount} 条没有有效代码的记录`
-                      : '每行一个代码，可直接粘进同花顺的「导入自选股」'
-                  }
-                  className="ml-3 border border-line px-2 py-[2px] text-[12px] text-fg-dim transition-colors outline-none hover:border-fg-dim hover:text-fg focus:border-fg-dim disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {copyLabel}
-                </button>
-              )}
-              <span role="status" aria-live="polite" className="sr-only">
-                {copyStatus}
-              </span>
+              <TableCopyActions rows={shown} columns={copyColumns} className="ml-3" />
             </>
           )}
         </span>

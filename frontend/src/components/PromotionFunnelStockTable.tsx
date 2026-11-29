@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { PromotionFunnelStatus, PromotionFunnelStock } from '../api/types'
 import { fmtInt, fmtNum, fmtPct, fmtSealTime, toneOf } from '../lib/format'
+import type { TableColumn } from '../lib/tableClipboard'
 import QuickResearch from './QuickResearch'
 import StockLink from './StockLink'
+import TableCopyActions from './TableCopyActions'
 
 const STATUS_LABEL: Record<PromotionFunnelStatus, string> = {
   PROMOTED: '晋级',
@@ -34,6 +36,22 @@ const FILTERS: { key: StatusFilter; label: string }[] = [
   { key: 'BROKEN', label: '炸板' },
   { key: 'FAILED', label: '失败' },
   { key: 'UNVERIFIABLE', label: '不可验证' },
+]
+
+/** 「复制整表」的列口径：与表头一一对应，股票列拆成代码 / 名称，取原始数字 */
+const COPY_COLUMNS: TableColumn<PromotionFunnelStock>[] = [
+  { label: '结果', value: (stock) => STATUS_LABEL[stock.status] },
+  { label: '代码', value: (stock) => stock.code },
+  { label: '名称', value: (stock) => stock.name },
+  { label: '昨日板高', value: (stock) => stock.previous_level },
+  { label: '今日连板', value: (stock) => stock.today_consecutive },
+  { label: '今日涨幅', value: (stock) => stock.pct_chg },
+  { label: '收盘', value: (stock) => stock.close },
+  { label: '题材', value: (stock) => stock.board },
+  { label: '封单', value: (stock) => stock.seal_amount },
+  { label: '首封', value: (stock) => stock.first_seal_time },
+  { label: '开板', value: (stock) => stock.open_times },
+  { label: '原因 / 说明', value: (stock) => stock.reason_text ?? stock.reason_code },
 ]
 
 export default function PromotionFunnelStockTable({
@@ -109,6 +127,12 @@ export default function PromotionFunnelStockTable({
           </select>
         </label>
       </div>
+
+      {visible.length > 0 && (
+        <div className="flex justify-end px-3 py-2">
+          <TableCopyActions rows={visible} columns={COPY_COLUMNS} />
+        </div>
+      )}
 
       <div className="overflow-auto">
         <table className="grid-table">

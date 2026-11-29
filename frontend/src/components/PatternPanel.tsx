@@ -4,8 +4,10 @@ import { fmtAmount, fmtPct, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
 import { rememberStockList } from '../lib/stockNav'
+import type { TableColumn } from '../lib/tableClipboard'
 import Panel from './Panel'
 import SortTh from './SortTh'
+import TableCopyActions from './TableCopyActions'
 
 /** 首页列几只。首页要的是「今天有什么值得看」，不是完整榜单 */
 const TOP_SHOWN = 8
@@ -19,6 +21,17 @@ const PATTERN_SORTS: SortSpecs<PatternStock> = {
   avg_amount: { value: (row) => row.avg_amount },
   total_mv: { value: (row) => row.total_mv },
 }
+
+/** 「复制整表」的列口径：与表头一一对应，代码 / 名称拆成两列，取原始数字 */
+const COPY_COLUMNS: TableColumn<PatternStock>[] = [
+  { label: '评分', value: (row) => row.score },
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '命中形态', value: (row) => row.patterns.map((item) => item.pattern_name).join(' · ') },
+  { label: '涨跌幅', value: (row) => row.pct_chg },
+  { label: '日均额', value: (row) => row.avg_amount },
+  { label: '市值', value: (row) => row.total_mv },
+]
 
 interface PatternPanelProps {
   summary: PatternSummary | null
@@ -64,6 +77,9 @@ export default function PatternPanel({
           >
             全部 →
           </Link>
+          {!error && stocks.length > 0 && (
+            <TableCopyActions rows={rows} columns={COPY_COLUMNS} className="ml-3" />
+          )}
         </span>
       }
       delay={delay}

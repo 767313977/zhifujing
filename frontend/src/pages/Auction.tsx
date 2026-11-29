@@ -15,9 +15,11 @@ import LoadState from '../components/LoadState'
 import Panel from '../components/Panel'
 import SortTh from '../components/SortTh'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtAmount, fmtInt, fmtNum, fmtPct, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /**
  * 筛选快捷档位 —— 全是「下限」，点一下生效、再点一下取消（对应参考图顶部那排按钮）。
@@ -329,6 +331,37 @@ function buildColumns(): Column[] {
 
 const COLUMNS = buildColumns()
 const NARROW = (column: Column) => (column.narrowHidden ? 'max-xl:hidden' : '')
+
+/** 昨日状态的文案：N 板 / 炸板 / 无。与「昨日」列渲染口径一致。 */
+function prevLabel(row: AuctionRow): string | null {
+  if (row.consecutive) return `${row.consecutive}板`
+  return row.prev_broken ? '炸板' : null
+}
+
+/** 「复制整表」的列，顺序与 `buildColumns()` 的表头一一对应；纯取原始值。 */
+const COPY_COLUMNS: TableColumn<AuctionRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '竞价涨幅', value: (row) => row.pct_chg },
+  { label: '排名', value: (row) => row.rank },
+  { label: '板块内排名', value: (row) => row.industry_rank },
+  { label: '开盘后涨幅', value: (row) => row.post_open_pct },
+  { label: '竞价金额', value: (row) => row.amount },
+  { label: '竞价额占比', value: (row) => row.amount_ratio },
+  { label: '开盘量比', value: (row) => row.volume_ratio },
+  { label: '竞价量比', value: (row) => row.auction_ratio },
+  { label: '竞价换手', value: (row) => row.turnover },
+  { label: '真实换手', value: (row) => row.free_turnover },
+  { label: '封成比', value: (row) => row.seal_ratio },
+  { label: '波动率', value: (row) => row.amplitude },
+  { label: '撤单率', value: (row) => row.cancel_rate },
+  { label: '委差', value: (row) => row.committee_diff },
+  { label: '昨日', value: (row) => prevLabel(row) },
+  { label: '竞价价', value: (row) => row.price },
+  { label: '昨收', value: (row) => row.pre_close },
+  { label: '流通市值', value: (row) => row.float_mv },
+  { label: '自由流通盘', value: (row) => row.free_float_ratio },
+]
 
 /** 排序键 → 首次点击方向（只收录显式声明了 `first` 的列）。 */
 const SORT_FIRST: Record<string, 'asc' | 'desc'> = {}
@@ -705,6 +738,9 @@ export default function AuctionPage() {
                   加筛选后会被读成「命中 Y 只、只展示 X 只」（2026-10-23 前端审计 P3） */}
               {data ? `显示 ${data.shown} / 当日 ${data.total} 只` : '—'}
               <span className="ml-2 text-fg-dim">点列头排序 · 点名称看日 K</span>
+              {!loading && !error && data && data.rows.length > 0 && (
+                <TableCopyActions rows={data.rows} columns={COPY_COLUMNS} className="ml-3" />
+              )}
             </span>
           }
           delay={80}

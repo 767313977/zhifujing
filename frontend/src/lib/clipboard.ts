@@ -1,4 +1,21 @@
 /**
+ * 写入剪贴板。优先 `navigator.clipboard`（安全上下文下才有，异步、能给出
+ * 「复制中」状态），失败或不存在时退回 `copyText`（`http://IP:8080`
+ * 这类非安全上下文只有它可用）。返回是否成功，**绝不把失败当成功**。
+ */
+export async function writeClipboard(value: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value)
+      return true
+    } catch {
+      // NotAllowedError / 页面失焦 / 权限被拒：继续走兼容路径，最终以 copyText 结果为准
+    }
+  }
+  return copyText(value)
+}
+
+/**
  * 复制文本到剪贴板。返回是否成功（**不抛异常**，失败由调用方给提示文案）。
  *
  * 不用 `navigator.clipboard`：它只在**安全上下文**（HTTPS / localhost）可用，

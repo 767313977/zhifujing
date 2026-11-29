@@ -26,9 +26,11 @@ import Segmented from '../components/Segmented'
 import SortTh from '../components/SortTh'
 import StockLink from '../components/StockLink'
 import QuickResearch from '../components/QuickResearch'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtAmount, fmtNum, fmtPct, fmtSealTime, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /**
  * 选股池：首板一进二候选 + RPS 相对强度榜。
@@ -570,6 +572,70 @@ export default function Pools() {
     { key: null },
   )
 
+  // 「复制整表」的列口径：与各表表头一一对应，取原始值方便在 Excel 里再算。
+  // 名称列里夹着小字代码，所以拆成「代码 / 名称」两列；因子分列只在切到该档时出现。
+  const fbCopyColumns: TableColumn<FirstBoardRow>[] = [
+    { label: '代码', value: (row) => row.code },
+    { label: '名称', value: (row) => row.name },
+    { label: '首封', value: (row) => row.first_seal_time },
+    { label: '封单/流通', value: (row) => row.seal_ratio },
+    { label: '封单额', value: (row) => row.seal_amount },
+    { label: '封成比', value: (row) => row.seal_to_amount },
+    { label: '流通市值', value: (row) => row.float_mv },
+    { label: '成交额', value: (row) => row.amount },
+    { label: '换手', value: (row) => row.turnover },
+    { label: '近10日涨停', value: (row) => row.recent_limit_ups },
+    ...(fbOrder === 'factor'
+      ? [{ label: '因子分', value: (row: FirstBoardRow) => row.factor_score }]
+      : []),
+    { label: '题材（当日涨停家数 / 题材内首封排名）', value: (row) => row.theme },
+    { label: '行业', value: (row) => row.industry },
+  ]
+
+  const rpsCopyColumns: TableColumn<RpsRow>[] = [
+    { label: '代码', value: (row) => row.code },
+    { label: '名称', value: (row) => row.name },
+    { label: '收盘', value: (row) => row.close },
+    { label: '当日', value: (row) => row.pct_chg },
+    { label: 'RPS50', value: (row) => row.rps50 },
+    { label: '50 日', value: (row) => row.ret50 },
+    { label: 'RPS120', value: (row) => row.rps120 },
+    { label: '120 日', value: (row) => row.ret120 },
+    { label: 'RPS250', value: (row) => row.rps250 },
+    { label: '250 日', value: (row) => row.ret250 },
+    { label: '距新高', value: (row) => row.off_high_pct },
+    ...(rpsOrder === 'factor'
+      ? [{ label: '因子分', value: (row: RpsRow) => row.factor_score }]
+      : []),
+    {
+      label: '今日形态 / 标签',
+      value: (row) => [...row.hits, ...row.tags].join(' · '),
+    },
+    { label: '行业', value: (row) => row.industry },
+  ]
+
+  const memberCopyColumns: TableColumn<SectorRpsMemberRow>[] = [
+    { label: '代码', value: (row) => row.code },
+    { label: '名称', value: (row) => row.name },
+    { label: '板块', value: (row) => row.sectors.join(' / ') },
+    { label: '行业', value: (row) => row.industry },
+    { label: '收盘', value: (row) => row.close },
+    { label: '涨幅', value: (row) => row.pct_chg },
+    { label: '成交额', value: (row) => row.amount },
+    { label: '换手', value: (row) => row.turnover },
+  ]
+
+  const stockCopyColumns: TableColumn<SectorStockRow>[] = [
+    { label: '板块', value: (row) => row.sector_name ?? row.sector_code },
+    { label: '代码', value: (row) => row.code },
+    { label: '名称', value: (row) => row.name },
+    { label: '当日涨幅', value: (row) => row.pct_chg },
+    { label: '板块当日', value: (row) => row.sector_pct_chg },
+    ...(stockOrder === 'factor'
+      ? [{ label: '因子分', value: (row: SectorStockRow) => row.factor_score }]
+      : []),
+  ]
+
   return (
     <Layout
       toolbar={
@@ -588,6 +654,9 @@ export default function Pools() {
                 ? fmtSealTime(String(firstBoard.conditions.before))
                 : '14:00:00'}{' '}
               前封板
+              {fbRows.length > 0 && (
+                <TableCopyActions rows={fbRows} columns={fbCopyColumns} className="ml-3" />
+              )}
             </span>
           }
           delay={40}
@@ -839,6 +908,9 @@ export default function Pools() {
             <span className="flex items-center gap-3">
               <Segmented value={rpsMode} items={RPS_MODE_ITEMS} onChange={setRpsMode} />
               <span className="num">{rps?.trade_date ?? '—'}</span>
+              {rpsRows.length > 0 && (
+                <TableCopyActions rows={rpsRows} columns={rpsCopyColumns} className="ml-3" />
+              )}
             </span>
           }
           delay={60}
@@ -1146,13 +1218,22 @@ export default function Pools() {
                         ? `（快照日 ${memberBoard.trade_date}，共 ${memberBoard.rows.length} 只）`
                         : ''}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setMemberSector(null)}
-                      className="text-accent hover:underline"
-                    >
-                      收起
-                    </button>
+                    <span className="flex items-center gap-3">
+                      {memberBoard && memberBoard.rows.length > 0 && (
+                        <TableCopyActions
+                          rows={memberRows}
+                          columns={memberCopyColumns}
+                          className="ml-3"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setMemberSector(null)}
+                        className="text-accent hover:underline"
+                      >
+                        收起
+                      </button>
+                    </span>
                   </div>
                   {memberError ? (
                     <div className="px-1 pb-3 text-[12px] text-danger">
@@ -1310,6 +1391,9 @@ export default function Pools() {
                 onChange={setStockScope}
               />
               <span className="num">{sectorStock?.trade_date ?? '—'}</span>
+              {stockRows.length > 0 && (
+                <TableCopyActions rows={stockRows} columns={stockCopyColumns} className="ml-3" />
+              )}
             </span>
           }
           delay={100}

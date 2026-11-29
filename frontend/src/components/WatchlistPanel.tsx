@@ -5,10 +5,12 @@ import { fmtNum, fmtPct, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
 import { rememberStockList } from '../lib/stockNav'
+import type { TableColumn } from '../lib/tableClipboard'
 import Panel from './Panel'
 import SortTh from './SortTh'
 import QuickResearch from './QuickResearch'
 import StockLink from './StockLink'
+import TableCopyActions from './TableCopyActions'
 
 interface WatchlistPanelProps {
   rows: WatchlistRow[]
@@ -26,6 +28,14 @@ const WATCH_SORTS: SortSpecs<WatchlistRow> = {
   close: { value: (row) => row.close },
   pct_chg: { value: (row) => row.pct_chg },
 }
+
+/** 「复制整表」的列口径：与表头一一对应，取原始数字方便在 Excel 里再算 */
+const COPY_COLUMNS: TableColumn<WatchlistRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '最新价', value: (row) => row.close },
+  { label: '涨跌幅', value: (row) => row.pct_chg },
+]
 
 /**
  * 首页自选股表现。
@@ -51,6 +61,9 @@ export default function WatchlistPanel({ rows, delay = 0, loading = false }: Wat
             : loading
               ? '加载中…'
               : '—'}
+          {rows.length > 0 && (
+            <TableCopyActions rows={shown} columns={COPY_COLUMNS} className="ml-3" />
+          )}
         </span>
       }
       delay={delay}

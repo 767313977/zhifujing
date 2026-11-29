@@ -10,13 +10,15 @@
 
 import { useRef, useState } from 'react'
 import { api } from '../api/client'
-import type { ResonanceStats, SectorQuote, SectorResonance } from '../api/types'
+import type { ResonanceRow, ResonanceStats, SectorQuote, SectorResonance } from '../api/types'
 import LoadState from './LoadState'
 import Panel from './Panel'
 import QuickResearch from './QuickResearch'
 import Segmented from './Segmented'
 import StockLink from './StockLink'
+import TableCopyActions from './TableCopyActions'
 import { fmtInt, fmtPct, toneOf } from '../lib/format'
+import type { TableColumn } from '../lib/tableClipboard'
 
 const MODE_ITEMS = [
   { key: 'AND' as const, label: 'AND 交集' },
@@ -118,6 +120,26 @@ export default function SectorResonance({
 
   const boardName = new Map(boards.map((board) => [board.code, board.name]))
 
+  // 「复制整表」的列口径：与表头一一对应，代码 / 名称拆成两列
+  const copyColumns: TableColumn<ResonanceRow>[] = [
+    { label: '代码', value: (row) => row.code },
+    { label: '名称', value: (row) => row.name },
+    { label: '状态', value: (row) => row.state_label },
+    { label: '连板', value: (row) => row.consecutive },
+    { label: '首封', value: (row) => row.first_seal_time },
+    { label: 'D 涨跌', value: (row) => row.pct_chg },
+    { label: 'D+1 涨跌', value: (row) => row.outcome_pct_chg },
+    {
+      label: 'D+1 再涨停',
+      value: (row) =>
+        row.limit_up_again == null ? null : row.limit_up_again ? '是' : '否',
+    },
+    {
+      label: '所属所选板块',
+      value: (row) => row.sector_codes.map((code) => boardName.get(code) ?? code).join(' · '),
+    },
+  ]
+
   function addCode(code: string) {
     if (!code || codes.includes(code) || codes.length >= 10) return
     setCodes((current) => [...current, code])
@@ -163,6 +185,9 @@ export default function SectorResonance({
       meta={
         <span className="text-[12px] font-normal text-fg-dim">
           盘后只读研究 · 成员 × 连板梯队 × D+1
+          {!error && data !== null && data.rows.length > 0 && (
+            <TableCopyActions rows={data.rows} columns={copyColumns} className="ml-3" />
+          )}
         </span>
       }
       delay={220}
