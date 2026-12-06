@@ -123,13 +123,10 @@ function Row({ label, items }: { label: string; items: SectorHeatItem[] }) {
  * 主数字用中性 `text-fg`、不染色（用户 2026-09-26 拍板，浅色版沿用）：底色已经在
  * 表达方向与强弱，再染一次是重复信息，而且小字染成涨跌色会掉对比度。
  */
-const HEAT_UP = CHART.up
-const HEAT_DOWN = CHART.down
-
 function heatColor(value: number | null): string | undefined {
   if (value == null || value === 0) return undefined
   const intensity = Math.min(Math.abs(value) / FULL_HEAT, 1)
-  // 浅底版：透明度比深色版低一档（深底靠亮色叠加要 0.2~0.8 才看得见，
-  // 浅底只要 0.08~0.26 就够分辨，再深就把弱化文字压到线下）
-  return withAlpha(value > 0 ? HEAT_UP : HEAT_DOWN, 0.08 + intensity * 0.18)
+  // 浅底版的透明度（0.08~0.26）在深色下同样成立：深底叠一层淡红/淡绿，
+  // 主数字仍是亮色 `text-fg`。涨跌色按主题动态取，别在这里缓存成模块常量。
+  return withAlpha(value > 0 ? CHART.up : CHART.down, 0.08 + intensity * 0.18)
 }

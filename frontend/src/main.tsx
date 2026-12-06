@@ -4,6 +4,7 @@ import './index.css'
 import App from './App.tsx'
 import ErrorBoundary from './components/ErrorBoundary.tsx'
 import { decideChunkReload } from './lib/chunkReload'
+import { ThemeProvider } from './lib/theme'
 
 /**
  * 代码块（chunk）加载失败的一次性自愈（2026-10-28 体检 P2；2026-11-15 S6.8 收紧）。
@@ -33,7 +34,9 @@ window.addEventListener('vite:preloadError', (event) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>
     </ErrorBoundary>
   </StrictMode>,
 )

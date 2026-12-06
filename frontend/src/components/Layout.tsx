@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/authContext'
+import { useTheme } from '../lib/themeContext'
 import Footer from './Footer'
 import StockResearchHost from './StockResearchHost'
 import UserMenu from './UserMenu'
@@ -240,6 +241,51 @@ function DrawerLink({ item, itemRef }: { item: NavItem; itemRef?: Ref<HTMLAnchor
   )
 }
 
+/**
+ * 深色 / 浅色开关（2026-12-06）。
+ *
+ * 放在账号区左侧、**不随工具栏横滑**：它是一个全局显示偏好，任何时候都要能点到。
+ * 图标用内联 SVG（站点零图标依赖），`aria-pressed` 表达当前是否为深色。
+ */
+function ThemeToggle() {
+  const { theme, toggle } = useTheme()
+  const dark = theme === 'dark'
+  const label = dark ? '切换到浅色模式' : '切换到深色模式'
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={label}
+      aria-pressed={dark}
+      title={label}
+      className="flex h-9 w-9 shrink-0 items-center justify-center border border-line text-fg-muted transition-colors hover:border-fg-dim hover:text-fg"
+    >
+      {dark ? (
+        /* 太阳：当前是深色，点它切回浅色 */
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden fill="none">
+          <circle cx="10" cy="10" r="3.4" stroke="currentColor" strokeWidth="1.4" />
+          <path
+            d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M15.7 4.3l-1.4 1.4M5.7 14.3l-1.4 1.4"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="square"
+          />
+        </svg>
+      ) : (
+        /* 月亮：当前是浅色，点它切到深色 */
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden fill="none">
+          <path
+            d="M16 12.6A7 7 0 0 1 7.4 4a7 7 0 1 0 8.6 8.6Z"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </button>
+  )
+}
+
 interface LayoutProps {
   children: ReactNode
   /** 顶栏右侧的操作区，由各页面自行注入（日期切换、刷新等） */
@@ -248,6 +294,7 @@ interface LayoutProps {
 
 export default function Layout({ children, toolbar }: LayoutProps) {
   const { me } = useAuth()
+  const { theme } = useTheme()
   const location = useLocation()
   const groups = me?.is_admin ? GROUPS : GROUPS.filter((group) => group.key !== 'system')
 
@@ -400,6 +447,7 @@ export default function Layout({ children, toolbar }: LayoutProps) {
             </div>
             {/* 账号区固定在最右端（即整页右上角），刻意不放进上面的滚动容器：
                 工具区横滑时它也不能跟着滑走。 */}
+            <ThemeToggle />
             <UserMenu />
           </div>
         </div>
@@ -467,8 +515,15 @@ export default function Layout({ children, toolbar }: LayoutProps) {
 
       {/* 内边距与顶栏保持一致：两边不一样时窄屏下能看到内容与顶栏左边缘差 8px。
           宽度上限用同一个 `max-w-shell`（见 index.css 里的说明），否则大屏上
-          顶栏会比内容宽出一截。 */}
-      <main className="mx-auto max-w-shell px-3 py-5 md:px-5">{children}</main>
+          顶栏会比内容宽出一截。
+
+          `key={theme}`（2026-12-06）：图表颜色写在 canvas 里、且各面板的 option 按
+          数据 memo 过，切主题时不会自己重算。换 key 让页面内容整体重挂载一次，
+          option 就会用新主题的 `CHART` 重新生成；顶栏（开关本身）不受影响。
+          代价是内容区重新取一次数 —— 主题是低频操作，可以接受。 */}
+      <main key={theme} className="mx-auto max-w-shell px-3 py-5 md:px-5">
+        {children}
+      </main>
 
       {/* 页脚抽成了组件：登录页也要渲染备案号（见 Footer 的说明） */}
       <Footer />

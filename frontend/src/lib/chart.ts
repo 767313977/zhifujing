@@ -4,31 +4,97 @@
  *  只能写死）。改那边就得同步改这边，尤其是 `fgDim` —— 它是坐标轴、图例那层
  *  小灰字的颜色，两边不一致的话，图里的字会比页面上的字暗一档。
  *
- *  2026-10-13 全站改浅色（用户「黑色的看不清」），这里整份跟着换。**取值理由与
- *  对比度实测都写在 `index.css` 的令牌注释里**，不要在本地另立一套解释。
+ *  2026-12-06 加深色开关：同一组令牌有浅色 / 深色两份，`CHART` 是个 Proxy，
+ *  **取值的瞬间**看 `<html data-theme>` —— 所以只要组件在切主题后重渲染（Layout 换
+ *  key 强制重挂载页面内容），option 里读到的就是新主题的颜色，不用逐个图改。
  */
-export const CHART = {
-  // 涨跌（浅底版：红涨绿跌，理由与对白对比度见 index.css）
-  // 2026-11-01 规范 v1：跌色随令牌同步为 #0a8458（原 #0a7d4a），与涨色亮度对齐
+
+export interface ChartPalette {
+  up: string
+  down: string
+  accent: string
+  limitUp: string
+  limitDown: string
+  fg: string
+  fgMuted: string
+  fgDim: string
+  line: string
+  soft: string
+  ink: string
+  page: string
+  /** tooltip 阴影，直接拼进 `extraCssText` */
+  shadow: string
+}
+
+/** 浅色（2026-10-13 起的主主题；取值理由见 index.css 的令牌注释） */
+const LIGHT: ChartPalette = {
+  // 涨跌：红涨绿跌。涨 #d92d20 / 跌 #0a8458 与浅色令牌同值
   up: '#d92d20',
   down: '#0a8458',
   accent: '#1b64da',
-  // 涨停 / 跌停标记：把那一根蜡烛整个换色，用来与普通涨跌柱分开。
-  // 深色版是「金 + 绿」（金 #e0b055 做涨停、绿 #22b573 做跌停）：那对色在深底上与
-  // 红/青分得开。浅色版**不能再用强调色**（它已从金改成蓝，涨停蜡烛画成蓝柱会跟
-  // 「红涨」直接打架），所以两个标记都改成**同色相再深一档**：涨用深红、跌用深绿，
-  // 压在普通柱上仍一眼看出是「更重的那根」，又不会引入第三种语义。
-  limitUp: '#a11712', // 对白 7.9:1，比普通涨色 #d92d20 深一档
-  limitDown: '#05603a', // 对白 8.4:1，比普通跌色 #0a8458 深一档
+  // 涨停 / 跌停标记：同色相再深一档，压在普通柱上仍一眼看出是「更重的那根」
+  limitUp: '#a11712',
+  limitDown: '#05603a',
   fg: '#1f2328',
   fgMuted: '#57606a',
-  // 2026-11-01 规范 v1：与 --color-fg-dim 同步（原 #6e7781）
   fgDim: '#6a717d',
-  line: '#d8dee6', // 与 --color-line 同步
-  soft: '#eaeef3', // 虚线网格：与 --color-line-soft 同步
-  ink: '#ffffff', // 与 --color-ink-900 同步（面板底）
-  page: '#ffffff', // 与 --color-ink-950 同步（图区底；浅色下取白，与卡片同底）
-} as const
+  line: '#d8dee6',
+  soft: '#eaeef3',
+  ink: '#ffffff',
+  page: '#ffffff',
+  shadow: '0 6px 20px rgba(15,23,42,0.14)',
+}
+
+/**
+ * 深色（2026-12-06）：底色沿用 2026-09 那版同花顺深色，涨跌**保持红涨绿跌**
+ * （只把两色提亮到深底上够读：对面板底约 6.6 / 6.5:1）。
+ * 涨停 / 跌停标记同理取「同色相更浓」的一档。
+ */
+const DARK: ChartPalette = {
+  up: '#ff7b72',
+  down: '#3fb950',
+  accent: '#58a6ff',
+  limitUp: '#ff4d40',
+  limitDown: '#2ea043',
+  fg: '#d4dce2',
+  fgMuted: '#9daab3',
+  fgDim: '#85929b',
+  line: '#31393f',
+  soft: '#1e272e',
+  ink: '#151d23',
+  page: '#10161a',
+  shadow: '0 6px 24px rgba(0,0,0,0.5)',
+}
+
+function isDark(): boolean {
+  return (
+    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
+  )
+}
+
+function palette(): ChartPalette {
+  return isDark() ? DARK : LIGHT
+}
+
+/** 按当前主题取色。每次属性访问都重新判断，切主题后重渲染即可生效。 */
+export const CHART: ChartPalette = new Proxy({} as ChartPalette, {
+  get(_target, key) {
+    return palette()[key as keyof ChartPalette]
+  },
+  has(_target, key) {
+    return key in LIGHT
+  },
+  ownKeys() {
+    return Reflect.ownKeys(LIGHT)
+  },
+  getOwnPropertyDescriptor(_target, key) {
+    return {
+      enumerable: true,
+      configurable: true,
+      value: palette()[key as keyof ChartPalette],
+    }
+  },
+})
 
 /**
  * 把 `CHART` 里的 hex 变成带透明度的 rgba 字符串。
@@ -57,6 +123,10 @@ export function withAlpha(hex: string, alpha: number): string {
  * 会发飘；压深后对白 4.1~4.6:1（线条不需要文字那个 4.5:1 门槛，但太浅就看不见）。
  * 亮度仍保持对齐（相对亮度极差 0.035、占均值约 20%，与上一版同量级）。
  *
+ * 2026-12-06 加深色主题时**刻意没做第二套**：这组中间调在白底上约 4.3:1、
+ * 在深色面板底上约 3.5:1 —— 线条（非文字）两套主题都能看清，做两份反而会让
+ * `SERIES_PALETTE[0]` 这类「固定下标 = 某个语义色」的模块级常量各存一份、互相漂移。
+ *
  * 2026-10-16（B 档 · 指数扩容）：**8 → 12 条**。指数走势面板要同时画 12 条指数线
  * （新增沪深300 / 上证50 / 中证500 / 中证2000 / 中证全指 / 平均股价），8 色会循环撞色。
  * **只在末尾追加**4 个（赭 / 橄榄 / 品红 / 石青），前 8 个下标不动 —— 其它面板都是按
@@ -84,8 +154,15 @@ export const SERIES_PALETTE = [
 const NUM_FONT =
   "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'Noto Sans SC', monospace"
 
+/**
+ * 下面这些「派生样式」全用 getter：调用方几乎都是 `...AXIS_LABEL` 这样在渲染期展开，
+ * 展开瞬间才求值，切主题后重渲染就能拿到新颜色；写成普通字段会在模块加载时
+ * 被钉死成浅色那一份。
+ */
 export const AXIS_LABEL = {
-  color: CHART.fgDim,
+  get color(): string {
+    return CHART.fgDim
+  },
   // 12px：2026-09-25 跟页面文字一起 +1px（画布里的字不能靠 CSS 缩放，只能手改）
   fontSize: 12,
   fontFamily: NUM_FONT,
@@ -94,27 +171,39 @@ export const AXIS_LABEL = {
 /** 统一的坐标轴样式：只留底部与左侧一条发丝线。 */
 export const AXIS_LINE = {
   show: true,
-  lineStyle: { color: CHART.line, width: 1 },
+  get lineStyle(): { color: string; width: number } {
+    return { color: CHART.line, width: 1 }
+  },
 }
 
 export const SPLIT_LINE = {
   show: true,
-  lineStyle: { color: CHART.soft, type: 'dashed' as const },
+  get lineStyle(): { color: string; type: 'dashed' } {
+    return { color: CHART.soft, type: 'dashed' }
+  },
 }
 
 export const TOOLTIP = {
-  // 浅底版：白底 + 发丝边 + 轻阴影。深色版那块 94% 黑底压在浅色页面上会像补丁，
-  // 而且与卡片的边界看不清。圆角仍为 0，与全站「锐利边缘」的基调一致。
-  backgroundColor: '#ffffff',
-  borderColor: CHART.line,
+  get backgroundColor(): string {
+    return CHART.ink
+  },
+  get borderColor(): string {
+    return CHART.line
+  },
   borderWidth: 1,
   padding: [8, 10] as [number, number],
-  textStyle: { color: CHART.fg, fontSize: 13, fontFamily: NUM_FONT },
-  extraCssText: 'border-radius:0;box-shadow:0 6px 20px rgba(15,23,42,0.14)',
+  get textStyle(): { color: string; fontSize: number; fontFamily: string } {
+    return { color: CHART.fg, fontSize: 13, fontFamily: NUM_FONT }
+  },
+  get extraCssText(): string {
+    return `border-radius:0;box-shadow:${CHART.shadow}`
+  },
 }
 
 export const LEGEND = {
-  textStyle: { color: CHART.fgMuted, fontSize: 12 },
+  get textStyle(): { color: string; fontSize: number } {
+    return { color: CHART.fgMuted, fontSize: 12 }
+  },
   itemWidth: 10,
   itemHeight: 10,
   itemGap: 14,

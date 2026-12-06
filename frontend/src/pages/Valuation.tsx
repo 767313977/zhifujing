@@ -13,17 +13,26 @@ import { fmtNum, fmtShortDate } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
 
-/** 温度档 → 颜色。冷=便宜（绿）、热=贵（红），与全站红涨绿跌的色义一致。 */
-const TONE_COLOR: Record<string, string> = {
-  极冷: CHART.limitDown,
-  偏冷: CHART.down,
-  正常: CHART.fgDim,
-  偏热: CHART.up,
-  极热: CHART.limitUp,
-}
-
+/**
+ * 温度档 → 颜色。冷=便宜（绿）、热=贵（红），与全站红涨绿跌的色义一致。
+ * 用 switch 而不是模块级 Record：图表色按主题动态取（见 `chart.ts`）。
+ */
 function toneStyle(tone: string | null): { color: string } {
-  return { color: TONE_COLOR[tone ?? ''] ?? CHART.fgDim }
+  const color = (() => {
+    switch (tone) {
+      case '极冷':
+        return CHART.limitDown
+      case '偏冷':
+        return CHART.down
+      case '偏热':
+        return CHART.up
+      case '极热':
+        return CHART.limitUp
+      default:
+        return CHART.fgDim
+    }
+  })()
+  return { color }
 }
 
 function pctText(value: number | null): string {

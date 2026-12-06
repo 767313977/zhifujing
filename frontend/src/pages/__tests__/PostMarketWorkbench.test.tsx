@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Workbench } from '../../api/types'
+import { ThemeProvider } from '../../lib/theme'
 
 const mocks = vi.hoisted(() => ({
   workbench: vi.fn(),
@@ -164,9 +165,11 @@ function payload(overrides: Partial<Workbench> = {}): Workbench {
 
 function renderPage(url = '/research/workbench?date=2026-11-04&sector_codes=A01&mode=AND&market=all') {
   return render(
-    <MemoryRouter initialEntries={[url]}>
-      <PostMarketWorkbench />
-    </MemoryRouter>,
+    <ThemeProvider>
+      <MemoryRouter initialEntries={[url]}>
+        <PostMarketWorkbench />
+      </MemoryRouter>
+    </ThemeProvider>,
   )
 }
 

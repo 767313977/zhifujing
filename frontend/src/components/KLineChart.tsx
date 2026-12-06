@@ -93,10 +93,15 @@ function tipHtml(bars: KLineBar[], index: number): string {
   )
 }
 
-/** 同花顺的网格是淡实线，不是本站其它图那种虚线。 */
+/**
+ * 同花顺的网格是淡实线，不是本站其它图那种虚线。
+ * `lineStyle` 用 getter：颜色按主题动态取（见 `chart.ts`）。
+ */
 const THS_SPLIT_LINE = {
   show: true,
-  lineStyle: { color: CHART.line, type: 'solid' as const },
+  get lineStyle(): { color: string; type: 'solid' } {
+    return { color: CHART.line, type: 'solid' }
+  },
 }
 
 /**
@@ -116,12 +121,14 @@ const THS_SPLIT_LINE = {
  * 复用 accent，涨停蜡烛会变成蓝柱，与「红涨」的语义直接打架，所以拆出独立的
  * `limitUp` 令牌。改 accent 时别再顺手把它改回去。
  */
-const LIMIT_UP_ITEM_STYLE = {
-  color: CHART.limitUp,
-  color0: CHART.limitUp,
-  borderColor: CHART.limitUp,
-  borderColor0: CHART.limitUp,
-} as const
+function limitUpItemStyle() {
+  return {
+    color: CHART.limitUp,
+    color0: CHART.limitUp,
+    borderColor: CHART.limitUp,
+    borderColor0: CHART.limitUp,
+  }
+}
 
 /**
  * 跌停那天的蜡烛：**整根实心绿**（用户 2026-09-26 要的，与涨停那套完全对称）。
@@ -133,12 +140,14 @@ const LIMIT_UP_ITEM_STYLE = {
  * 同上，四个键全给，否则「阳线空心」的 `transparent` 会漏过来 —— 而一字跌停
  * （开 = 收 = 最低）在 ECharts 眼里正是阳线，漏了就会画成一根空心柱。
  */
-const LIMIT_DOWN_ITEM_STYLE = {
-  color: CHART.limitDown,
-  color0: CHART.limitDown,
-  borderColor: CHART.limitDown,
-  borderColor0: CHART.limitDown,
-} as const
+function limitDownItemStyle() {
+  return {
+    color: CHART.limitDown,
+    color0: CHART.limitDown,
+    borderColor: CHART.limitDown,
+    borderColor0: CHART.limitDown,
+  }
+}
 
 /**
  * 图上的一根 K。
@@ -214,7 +223,7 @@ interface Props {
  * 不另立一套 —— 当天全站配色也换成了同花顺，两边本来就是同一组值。
  *
  * **涨停那天的蜡烛整根实心描金、跌停那天的整根实心绿**（日 K 才有，判据在后端，
- * 见 `LIMIT_UP_ITEM_STYLE` / `LIMIT_DOWN_ITEM_STYLE`）。
+ * 见 `limitUpItemStyle` / `limitDownItemStyle`）。
  *
  * 从 `StockDetail.tsx` 里抽出来而不是复制一份：这个图有三处容易写错的地方
  * —— A 股的红涨青跌覆盖（ECharts 默认是欧美惯例）、主图与副图的轴联动、
@@ -225,12 +234,12 @@ export default function KLineChart({ bars, height = 420, keyLevels = NO_KEY_LEVE
     if (bars.length === 0) return {}
     const dates = bars.map((bar) => bar.label)
     // ECharts 蜡烛图的数据顺序是 [开, 收, 低, 高]；涨跌停那天的整根实心换色，
-    // 靠 data-item 上挂 itemStyle 覆盖序列级的画法（见 LIMIT_UP_ITEM_STYLE /
-    // LIMIT_DOWN_ITEM_STYLE）。两者互斥，先判涨停
+    // 靠 data-item 上挂 itemStyle 覆盖序列级的画法（见 limitUpItemStyle /
+    // limitDownItemStyle）。两者互斥，先判涨停
     const candles = bars.map((bar) => {
       const value = [bar.open, bar.close, bar.low, bar.high]
-      if (bar.limitUp) return { value, itemStyle: LIMIT_UP_ITEM_STYLE }
-      if (bar.limitDown) return { value, itemStyle: LIMIT_DOWN_ITEM_STYLE }
+      if (bar.limitUp) return { value, itemStyle: limitUpItemStyle() }
+      if (bar.limitDown) return { value, itemStyle: limitDownItemStyle() }
       return value
     })
     const volumes = bars.map((bar) => ({

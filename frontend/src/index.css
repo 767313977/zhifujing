@@ -1,5 +1,11 @@
 @import 'tailwindcss';
 
+/* 深色模式的 `dark:` 变体（2026-12-06 加深色开关）。
+   用 `<html data-theme="dark">` 作为开关，而不是 Tailwind 默认的 `.dark` ——
+   主题脚本要在 React 挂载前就跑（见 index.html），挂 class 与挂 data 属性一样方便，
+   但 data 属性语义更清楚，也方便 CSS 里写 `html[data-theme='dark']`。 */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /* ------------------------------------------------------------------
    设计基调：专业金融终端
    数据优先、弱装饰、强层级、低视疲劳。
@@ -141,6 +147,57 @@
 @layer base {
   html {
     color-scheme: light;
+    /* html 也铺页面底色：否则深色下滚动越界（overscroll）会露出一条白边 */
+    background-color: var(--color-ink-950);
+  }
+
+  /*
+   * 深色主题（2026-12-06 用户要求「加一个深色模式开关」）。
+   *
+   * 只覆盖**颜色令牌**，页面里的语义类名（bg-ink-900 / text-fg / border-line …）
+   * 一处都不用改；图表读不到 CSS 变量，另由 `lib/chart.ts` 按 `data-theme` 取色。
+   *
+   * 底色沿用 2026-09 那版按同花顺截图采样的深色（页面底 #10161a、网格线 #31393f），
+   * 文字三档与涨跌色按深底重新挑过：
+   * | 令牌 | 值 | 对面板底 #151d23 |
+   * | --- | --- | --- |
+   * | fg | #d4dce2 | 12.4:1 |
+   * | fg-muted | #9daab3 | 7.2:1 |
+   * | fg-dim | #85929b | 5.5:1 |
+   * | up / down | #ff7b72 / #3fb950 | 6.6 / 6.5:1 |
+   * | accent | #58a6ff | 6.6:1 |
+   *
+   * 涨跌仍是**红涨绿跌**（与浅色一致）：旧深色版用的是同花顺「红涨青跌」，
+   * 但同一站在两套主题间换语义会误读，这里只调亮度、不改色相。
+   */
+  html[data-theme='dark'] {
+    color-scheme: dark;
+
+    --color-ink-950: #10161a;
+    --color-ink-900: #151d23;
+    --color-ink-850: #1b242b;
+    --color-ink-800: #212b33;
+    --color-ink-700: #28333b;
+    --color-line: #31393f;
+    --color-line-soft: #1e272e;
+
+    --color-fg: #d4dce2;
+    --color-fg-muted: #9daab3;
+    --color-fg-dim: #85929b;
+
+    --color-up: #ff7b72;
+    --color-down: #3fb950;
+    --color-accent: #58a6ff;
+    --color-accent-ink: #79b8ff;
+
+    --color-danger: #f85149;
+    --color-ok: #2ecc8f;
+    /* warn 在深底上要提亮才读得清（#b45309 对深底只有约 2.9:1）；
+       它同时是 RiskGuard 严格模式的实底，那里配深色文字（见组件里的 dark:text-ink-950）。 */
+    --color-warn: #e8a54b;
+    --color-warn-strong: #f0b45a;
+
+    --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5);
   }
 
   body {
@@ -176,6 +233,14 @@
   ::-webkit-scrollbar-thumb:hover {
     /* 比 --color-ink-700（选中态）再深一档，取值跟着浅灰阶走 */
     background: #b3bcc7;
+  }
+
+  /* 深色下滚动条滑块跟着深灰阶走（上面那两档浅灰会变成刺眼的亮条） */
+  html[data-theme='dark'] ::-webkit-scrollbar-thumb {
+    background: #39434d;
+  }
+  html[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+    background: #4c5862;
   }
 }
 
