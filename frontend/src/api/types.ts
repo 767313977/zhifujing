@@ -1121,9 +1121,15 @@ export interface LhbItem {
   interpretation: string | null
 }
 
+/** 席位归类：其余营业部一律按「游资」展示，知名席位再带绰号 */
+export type LhbSeatKind = 'hot_money' | 'institution' | 'northbound'
+
 /** 龙虎榜买卖前五里的一个营业部席位 */
 export interface LhbSeatItem {
   seat_name: string
+  seat_kind: LhbSeatKind
+  /** 知名营业部的市场绰号（「作手新一」这类），没有时为 null */
+  seat_nickname: string | null
   buy_amount: number | null
   sell_amount: number | null
   net_amount: number | null
@@ -1155,6 +1161,8 @@ export interface LhbSeatHistoryItem {
 
 export interface LhbSeatHistory {
   seat_name: string
+  seat_kind: LhbSeatKind
+  seat_nickname: string | null
   days: number
   items: LhbSeatHistoryItem[]
 }

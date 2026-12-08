@@ -186,6 +186,9 @@ def test_seats_endpoint_groups_buy_and_sell(session):
     assert out.name == "浦发银行"
     assert [item.seat_name for item in out.buy] == ["甲营业部"]
     assert [item.seat_name for item in out.sell] == ["乙营业部"]
+    # 普通营业部按「游资」归类，未命中绰号表
+    assert out.buy[0].seat_kind == "hot_money"
+    assert out.buy[0].seat_nickname is None
 
 
 def test_seats_endpoint_distinguishes_uncollected(session):
@@ -225,3 +228,4 @@ def test_seat_history_dedupes_same_day_and_stock(session):
         (PREV, "000001"),
     ]
     assert out.items[0].side == "buy"
+    assert out.seat_kind == "hot_money"

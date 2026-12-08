@@ -39,6 +39,7 @@ from app.schemas import (
     PromotionFunnelDatesOut,
     PromotionFunnelOut,
 )
+from app.services.hot_money import classify_seat
 from app.services.themes import limit_up_themes
 from app.services.limit_funnel import (
     build_promotion_funnel,
@@ -519,8 +520,11 @@ def lhb_seats(
         )
 
     def item(row: LhbSeat) -> LhbSeatItem:
+        kind, nickname = classify_seat(row.seat_name)
         return LhbSeatItem(
             seat_name=row.seat_name,
+            seat_kind=kind,
+            seat_nickname=nickname,
             buy_amount=row.buy_amount,
             sell_amount=row.sell_amount,
             net_amount=row.net_amount,
@@ -571,8 +575,11 @@ def lhb_seat_history(
             sell_amount=row.sell_amount,
             net_amount=row.net_amount,
         )
+    kind, nickname = classify_seat(seat_name)
     return LhbSeatHistoryOut(
         seat_name=seat_name,
+        seat_kind=kind,
+        seat_nickname=nickname,
         days=days,
         items=list(merged.values())[:100],
     )

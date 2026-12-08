@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
-import type { LhbSeatDetail, LhbSeatHistory, LhbSeatItem } from '../api/types'
+import type { LhbSeatDetail, LhbSeatHistory, LhbSeatItem, LhbSeatKind } from '../api/types'
 import { fmtAmount, toneOf } from '../lib/format'
 import StockLink from './StockLink'
 
@@ -77,8 +77,50 @@ export default function LhbSeatPanel({ tradeDate, code }: LhbSeatPanelProps) {
       {selected !== null && (
         <SeatHistory seatName={selected} onClose={() => setSelected(null)} />
       )}
+      <div className="mt-2 text-[11px] text-fg-dim">
+        游资识别按营业部名称归类（机构专用 / 沪深股通 / 其余营业部），知名席位附市场绰号，仅供参考。
+      </div>
     </div>
   )
+}
+
+/** 席位标签：游资（含绰号）/ 机构 / 北向。 */
+function SeatBadge({
+  kind,
+  nickname,
+  className = '',
+}: {
+  kind: LhbSeatKind
+  nickname: string | null
+  className?: string
+}) {
+  const styles =
+    kind === 'institution'
+      ? 'border-accent/40 bg-accent/5 text-accent'
+      : kind === 'northbound'
+        ? 'border-ok/40 bg-ok/5 text-ok'
+        : 'border-warn/40 bg-warn/5 text-warn'
+  const label = kind === 'institution' ? '机构' : kind === 'northbound' ? '北向' : '游资'
+  return (
+    <span
+      title="按营业部名称归类，仅供参考"
+      className={`shrink-0 border px-1 py-[1px] text-[10px] leading-[1.4] whitespace-nowrap ${styles} ${className}`}
+    >
+      {label}
+      {nickname ? ` · ${nickname}` : ''}
+    </span>
+  )
+}
+
+/** 每一侧（买 / 卖）五种席位各几家，给标题行一个一眼可读的概览。 */
+function countKinds(seats: LhbSeatItem[]): Record<LhbSeatKind, number> {
+  const counts: Record<LhbSeatKind, number> = {
+    hot_money: 0,
+    institution: 0,
+    northbound: 0,
+  }
+  for (const seat of seats) counts[seat.seat_kind] += 1
+  return counts
 }
 
 function SeatColumn({
@@ -94,11 +136,15 @@ function SeatColumn({
   selected: string | null
   onSelect: (name: string) => void
 }) {
+  const counts = countKinds(seats)
   return (
     <div>
-      <div className="mb-1 text-[12px] text-fg-dim">
-        {title}
-        <span className="ml-2 text-fg-dim/80">点营业部看近期上榜</span>
+      <div className="mb-1 flex flex-wrap items-center gap-x-2 text-[12px] text-fg-dim">
+        <span>{title}</span>
+        <span className="num">
+          游资 {counts.hot_money} · 机构 {counts.institution} · 北向 {counts.northbound}
+        </span>
+        <span className="text-fg-dim/80">点营业部看近期上榜</span>
       </div>
       {seats.length === 0 ? (
         <div className="border border-line-soft px-2 py-2 text-[13px] text-fg-dim">
@@ -124,6 +170,7 @@ function SeatColumn({
                   <span className="link-ink min-w-0 flex-1 truncate text-[13px] underline decoration-dotted underline-offset-2">
                     {seat.seat_name}
                   </span>
+                  <SeatBadge kind={seat.seat_kind} nickname={seat.seat_nickname} />
                   <span
                     className={`num shrink-0 text-[12px] ${side === 'buy' ? 'text-up' : 'text-down'}`}
                   >
@@ -170,6 +217,7 @@ function SeatHistory({ seatName, onClose }: { seatName: string; onClose: () => v
           「{seatName}」近 90 日上榜
           {data ? ` · ${data.items.length} 条` : ''}
         </span>
+        {data && <SeatBadge kind={data.seat_kind} nickname={data.seat_nickname} />}
         <button
           type="button"
           onClick={onClose}

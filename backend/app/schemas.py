@@ -987,6 +987,10 @@ class LhbSeatItem(ApiModel):
     """一只票某一天的买入 / 卖出前五里的一个席位。"""
 
     seat_name: str
+    # 游资识别（见 services/hot_money.py）：hot_money / institution / northbound
+    seat_kind: str
+    # 知名营业部的市场绰号（「作手新一」这类），未命中时为 null
+    seat_nickname: str | None
     buy_amount: float | None
     sell_amount: float | None
     net_amount: float | None
@@ -1018,6 +1022,9 @@ class LhbSeatHistoryItem(ApiModel):
 
 class LhbSeatHistoryOut(ApiModel):
     seat_name: str
+    # 与席位明细同一套游资识别口径，用于历史面板的标签
+    seat_kind: str
+    seat_nickname: str | None
     days: int
     items: list[LhbSeatHistoryItem] = []
 
