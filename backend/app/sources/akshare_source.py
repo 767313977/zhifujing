@@ -318,6 +318,32 @@ class AkshareSource:
         )
         return _records(df)
 
+    def lhb_seat_detail(self, trade_date: date, code: str, side: str) -> list[dict]:
+        """个股龙虎榜详情：某只票某日的**买入 / 卖出前五营业部**。
+
+        `side` 取 `buy` / `sell`，对应东财参数 `flag` 的「买入 / 卖出」。
+        返回列：序号 / 交易营业部名称 / 买入金额 / 买入金额-占总成交比例 /
+        卖出金额 / 卖出金额-占总成交比例 / 净额 / 类型。
+
+        空结果与 `lhb()` 同一种 TypeError（东财 `result` 为 null），按「当天还没有 /
+        这只票没上过榜」返回空表，不重试、不当失败。
+        """
+        flag = "买入" if side == "buy" else "卖出"
+        try:
+            df = self._call(
+                lambda: ak.stock_lhb_stock_detail_em(
+                    symbol=code, date=_ymd(trade_date), flag=flag
+                ),
+                f"akshare 龙虎榜席位 {code} {trade_date} {flag}",
+                retry_on=_except_lhb_not_published,
+            )
+        except TypeError as exc:
+            if not _is_lhb_no_data(exc):
+                raise
+            logger.info("龙虎榜席位 %s %s %s 无数据", code, trade_date, flag)
+            return []
+        return _records(df)
+
     def lhb_institutions_range(self, start: date, end: date) -> list[dict]:
         """龙虎榜机构买卖每日统计。**只有区间版**：单日就是 `start == end`。
 

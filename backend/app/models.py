@@ -462,6 +462,39 @@ class Lhb(Base):
     interpretation: Mapped[str | None] = mapped_column(Text)
 
 
+class LhbSeat(Base):
+    """龙虎榜个股**买卖前五席位**（东财「个股龙虎榜详情」）。
+
+    与 `Lhb` 的分工：那张表是**个股汇总**（净买额 / 买入额 / 卖出额），这张是
+    **席位明细** —— 哪家营业部买了多少、卖了多少。同一只票同一天有买入前五与卖出
+    前五两组，用 `side` 区分；`rank` 是东财返回的序号（1~5）。
+
+    ⚠️ 采集成本：逐股逐日调用（一只票买 / 卖各 1 次），源限速 1 次/秒，所以只放在
+    晚间那趟（`run_late`），不进 15:05 主链；历史用 `scripts/backfill_lhb_seats.py` 补。
+
+    2026-12-08 更正：`LhbInstitution` 的注释里曾写「逐股营业部明细做不了（接口已
+    下线）」—— 实测东财 `stock_lhb_stock_detail_em` 仍可用（akshare 1.18.96），
+    这里就是那份明细。
+    """
+
+    __tablename__ = "lhb_seat"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    code: Mapped[str] = mapped_column(String(16), primary_key=True)
+    # buy / sell：买入前五 / 卖出前五
+    side: Mapped[str] = mapped_column(String(4), primary_key=True)
+    rank: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # 股票名冗余存一份：席位反查（按营业部名倒查个股）时不必再 join `lhb`
+    name: Mapped[str | None] = mapped_column(String(32))
+    seat_name: Mapped[str] = mapped_column(String(128))
+    buy_amount: Mapped[float | None] = mapped_column(Float)
+    sell_amount: Mapped[float | None] = mapped_column(Float)
+    net_amount: Mapped[float | None] = mapped_column(Float)
+    # 占总成交比例：东财给的是小数（0.503585 = 50.36%）
+    buy_ratio: Mapped[float | None] = mapped_column(Float)
+    sell_ratio: Mapped[float | None] = mapped_column(Float)
+
+
 class MarketSentiment(Base):
     """市场情绪物化快照。情绪曲线要快速读 60 天，实时计算太慢。"""
 
@@ -1219,9 +1252,9 @@ class LhbInstitution(Base):
     席位），这里只算**机构专用席位**，口径与来源都不同（一个 push2ex、
     一个 datacenter），合并会互相污染。机构净买额是「机构在买」最直接的证据。
 
-    ⚠️ **逐股营业部明细（识别具体游资营业部）做不了**：实测
-    `stock_lhb_stock_detail_em` 返回 None（接口已下线），所以这里只有机构汇总，
-    没有「哪家营业部买了哪只票」。
+    ⚠️ 这张表**只有机构汇总**，没有「哪家营业部买了哪只票」——逐股营业部明细
+    单独放在 `LhbSeat`（2026-12-08；原先这里记的「接口已下线」经复测不成立，
+    akshare 1.18.96 的 `stock_lhb_stock_detail_em` 仍可用）。
     """
 
     __tablename__ = "lhb_institution"
@@ -1248,6 +1281,8 @@ Index("ix_limit_pool_type", LimitPool.trade_date, LimitPool.pool_type)
 Index("ix_limit_pool_code_date", LimitPool.code, LimitPool.trade_date)
 Index("ix_pattern_hit_date", PatternHit.trade_date, PatternHit.pattern, PatternHit.score)
 Index("ix_lhb_code", Lhb.code)
+# 席位反查：按营业部名取最近 N 天的上榜记录
+Index("ix_lhb_seat_name_date", LhbSeat.seat_name, LhbSeat.trade_date)
 
 # 「按 code 取某只票的历史序列」的复合索引（2026-10-10 加）。三张表的主键都是
 # `(trade_date, code)` 或含 `trade_date` 打头，按 code 查吃不到主键（会退化成全表

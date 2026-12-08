@@ -1121,6 +1121,44 @@ export interface LhbItem {
   interpretation: string | null
 }
 
+/** 龙虎榜买卖前五里的一个营业部席位 */
+export interface LhbSeatItem {
+  seat_name: string
+  buy_amount: number | null
+  sell_amount: number | null
+  net_amount: number | null
+  /** 占总成交比例，0~1 的小数 */
+  buy_ratio: number | null
+  sell_ratio: number | null
+}
+
+export interface LhbSeatDetail {
+  trade_date: string
+  code: string
+  name: string | null
+  buy: LhbSeatItem[]
+  sell: LhbSeatItem[]
+  /** false = 该日席位明细还没采集（不是「没有席位」） */
+  available: boolean
+}
+
+export interface LhbSeatHistoryItem {
+  trade_date: string
+  code: string
+  name: string | null
+  /** 按席位当日净额方向 */
+  side: 'buy' | 'sell'
+  buy_amount: number | null
+  sell_amount: number | null
+  net_amount: number | null
+}
+
+export interface LhbSeatHistory {
+  seat_name: string
+  days: number
+  items: LhbSeatHistoryItem[]
+}
+
 /** 板块分类口径。开盘红的「精选板块」是它自家的分类，不是传统一级行业 */
 export type SectorTaxonomy = 'kph_selected' | 'kph_industry'
 

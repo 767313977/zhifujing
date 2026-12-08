@@ -983,6 +983,45 @@ class LhbOut(ApiModel):
     interpretation: str | None
 
 
+class LhbSeatItem(ApiModel):
+    """一只票某一天的买入 / 卖出前五里的一个席位。"""
+
+    seat_name: str
+    buy_amount: float | None
+    sell_amount: float | None
+    net_amount: float | None
+    # 占总成交比例，0~1 的小数（东财口径）
+    buy_ratio: float | None
+    sell_ratio: float | None
+
+
+class LhbSeatDetailOut(ApiModel):
+    trade_date: date
+    code: str
+    name: str | None
+    buy: list[LhbSeatItem] = []
+    sell: list[LhbSeatItem] = []
+    # False = 这一天的席位明细还没采到（不是「没有席位」），前端要分开提示
+    available: bool
+
+
+class LhbSeatHistoryItem(ApiModel):
+    trade_date: date
+    code: str
+    name: str | None
+    # buy / sell：按席位当日的净额方向
+    side: str
+    buy_amount: float | None
+    sell_amount: float | None
+    net_amount: float | None
+
+
+class LhbSeatHistoryOut(ApiModel):
+    seat_name: str
+    days: int
+    items: list[LhbSeatHistoryItem] = []
+
+
 # -------------------------------------------------------------------- 板块
 
 

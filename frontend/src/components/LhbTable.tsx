@@ -1,8 +1,10 @@
+import { Fragment, useState } from 'react'
 import type { LhbItem } from '../api/types'
 import { fmtAmount, fmtNum, fmtPct, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
 import type { TableColumn } from '../lib/tableClipboard'
+import LhbSeatPanel from './LhbSeatPanel'
 import Panel from './Panel'
 import SortTh from './SortTh'
 import StockLink from './StockLink'
@@ -51,6 +53,8 @@ export default function LhbTable({
 }: LhbTableProps) {
   // 首屏不排：后端已经是「净买额从大到小」，不必再排一遍
   const [sort, shown] = useSort(items, LHB_SORTS, { key: null })
+  // 同一时间只展开一行席位（表里一行已经很高，多个一起展开会把页面拉太长）
+  const [expanded, setExpanded] = useState<string | null>(null)
 
   return (
     <Panel
@@ -63,7 +67,7 @@ export default function LhbTable({
               不标的话「67 条」会被当成今天的。同股多原因会重复也提前说明，避免误读。 */}
           {!loading && items.length > 0 && (
             <span className="ml-2 text-fg-dim">
-              {items[0].trade_date} · 同股多原因会重复 · 点列头排序
+              {items[0].trade_date} · 同股多原因会重复 · 点列头排序 · 点「查看」看买卖前五席位
             </span>
           )}
           {!loading && items.length > 0 && (
@@ -92,66 +96,93 @@ export default function LhbTable({
                 <SortTh sortKey="sell_amount" {...sort}>卖出额</SortTh>
                 <SortTh sortKey="reason" align="left" {...sort}>上榜原因</SortTh>
                 <SortTh sortKey="interpretation" align="left" {...sort}>解读</SortTh>
+                <th className="w-[72px]">席位</th>
               </tr>
             </thead>
             <tbody>
-              {shown.map((item) => (
-                <tr
-                  // 用 code+reason 作稳定 key：同股多原因是不同的行（reason 区分它们），
-                  // 不再带 index —— 点列头排序后顺序一变、index 跟着变，React 会把整行
-                  // 卸载重建（本来只该挪位置）
-                  key={`${item.code}-${item.reason}`}
-                  // 上榜原因与解读被截断，完整内容放在行 tooltip 里，信息不丢
-                  title={[
-                    `${item.name ?? ''} ${item.code}`,
-                    `上榜原因：${item.reason}`,
-                    item.interpretation ? `解读：${item.interpretation}` : null,
-                    `净买额 ${fmtAmount(item.net_buy)}`,
-                    `买入额 ${fmtAmount(item.buy_amount)}`,
-                    `卖出额 ${fmtAmount(item.sell_amount)}`,
-                  ]
-                    .filter(Boolean)
-                    .join('\n')}
-                >
-                  <td>
-                    <StockLink code={item.code} className="num text-fg-muted">
-                      {item.code}
-                    </StockLink>
-                  </td>
-                  <td className="!text-left">
-                    <StockLink code={item.code}>{item.name ?? item.code}</StockLink>
-                  </td>
-                  <td>
-                    <span className={`num ${toneOf(item.pct_chg)}`}>
-                      {fmtPct(item.pct_chg)}
-                    </span>
-                  </td>
-                  <td>
-                    <span className="num">{fmtNum(item.close, 2)}</span>
-                  </td>
-                  <td>
-                    <span className={`num font-medium ${toneOf(item.net_buy)}`}>
-                      {fmtAmount(item.net_buy)}
-                    </span>
-                  </td>
-                  <td>
-                    <span className="num text-fg-muted">{fmtAmount(item.buy_amount)}</span>
-                  </td>
-                  <td>
-                    <span className="num text-fg-muted">{fmtAmount(item.sell_amount)}</span>
-                  </td>
-                  <td className="!text-left">
-                    <span className="inline-block max-w-[140px] truncate align-bottom text-[13px] text-fg-muted">
-                      {item.reason}
-                    </span>
-                  </td>
-                  <td className="!text-left">
-                    <span className="inline-block max-w-[120px] truncate align-bottom text-[13px] text-fg-dim">
-                      {item.interpretation ?? '—'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+              {shown.map((item) => {
+                // 用 code+reason 作稳定 key：同股多原因是不同的行（reason 区分它们），
+                // 不再带 index —— 点列头排序后顺序一变、index 跟着变，React 会把整行
+                // 卸载重建（本来只该挪位置）
+                const rowKey = `${item.code}-${item.reason}`
+                const open = expanded === rowKey
+                return (
+                  <Fragment key={rowKey}>
+                    <tr
+                      // 上榜原因与解读被截断，完整内容放在行 tooltip 里，信息不丢
+                      title={[
+                        `${item.name ?? ''} ${item.code}`,
+                        `上榜原因：${item.reason}`,
+                        item.interpretation ? `解读：${item.interpretation}` : null,
+                        `净买额 ${fmtAmount(item.net_buy)}`,
+                        `买入额 ${fmtAmount(item.buy_amount)}`,
+                        `卖出额 ${fmtAmount(item.sell_amount)}`,
+                      ]
+                        .filter(Boolean)
+                        .join('\n')}
+                    >
+                      <td>
+                        <StockLink code={item.code} className="num text-fg-muted">
+                          {item.code}
+                        </StockLink>
+                      </td>
+                      <td className="!text-left">
+                        <StockLink code={item.code}>{item.name ?? item.code}</StockLink>
+                      </td>
+                      <td>
+                        <span className={`num ${toneOf(item.pct_chg)}`}>
+                          {fmtPct(item.pct_chg)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="num">{fmtNum(item.close, 2)}</span>
+                      </td>
+                      <td>
+                        <span className={`num font-medium ${toneOf(item.net_buy)}`}>
+                          {fmtAmount(item.net_buy)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="num text-fg-muted">
+                          {fmtAmount(item.buy_amount)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="num text-fg-muted">
+                          {fmtAmount(item.sell_amount)}
+                        </span>
+                      </td>
+                      <td className="!text-left">
+                        <span className="inline-block max-w-[140px] truncate align-bottom text-[13px] text-fg-muted">
+                          {item.reason}
+                        </span>
+                      </td>
+                      <td className="!text-left">
+                        <span className="inline-block max-w-[120px] truncate align-bottom text-[13px] text-fg-dim">
+                          {item.interpretation ?? '—'}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          aria-expanded={open}
+                          onClick={() => setExpanded(open ? null : rowKey)}
+                          className="border border-line px-1.5 py-[1px] text-[12px] text-fg-muted transition-colors hover:border-fg-dim hover:text-fg"
+                        >
+                          {open ? '收起' : '查看'}
+                        </button>
+                      </td>
+                    </tr>
+                    {open && (
+                      <tr>
+                        <td colSpan={10} className="!p-0 !text-left !whitespace-normal">
+                          <LhbSeatPanel tradeDate={item.trade_date} code={item.code} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                )
+              })}
             </tbody>
           </table>
         </div>

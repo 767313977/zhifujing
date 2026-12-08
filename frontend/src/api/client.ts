@@ -48,6 +48,8 @@ import type {
   LimitPool,
   LimitThemes,
   LhbItem,
+  LhbSeatDetail,
+  LhbSeatHistory,
   MarginTemp,
   MarketOverview,
   Me,
@@ -509,6 +511,18 @@ export const api = {
     ),
 
   lhb: (date?: string | null) => request<LhbItem[]>(withDate('/lhb', date)),
+
+  /** 某只票某日的买卖前五席位（本地已采集的明细，不触发外部请求） */
+  lhbSeats: (date: string, code: string) =>
+    request<LhbSeatDetail>(
+      `/lhb/seats?date=${encodeURIComponent(date)}&code=${encodeURIComponent(code)}`,
+    ),
+
+  /** 按营业部名反查近期上榜过的个股 */
+  lhbSeatHistory: (seatName: string, days = 90) =>
+    request<LhbSeatHistory>(
+      `/lhb/seats/history?seat_name=${encodeURIComponent(seatName)}&days=${days}`,
+    ),
 
   sectorRanking: (taxonomy: SectorTaxonomy, date?: string | null) =>
     request<SectorRanking>(

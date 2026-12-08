@@ -28,6 +28,7 @@ from app.models import (
     IndexDaily,
     Lhb,
     LhbInstitution,
+    LhbSeat,
     LimitPool,
     LimitReason,
     MarketSentiment,
@@ -433,6 +434,46 @@ def _lhb_rows(trade_date: date, records: list[dict]) -> list[dict]:
     return list(rows.values())
 
 
+def _lhb_seat_rows(
+    trade_date: date,
+    code: str,
+    name: str | None,
+    side: str,
+    records: list[dict],
+) -> list[dict]:
+    """把东财「个股龙虎榜详情」的 5 行转成 `LhbSeat` 行。
+
+    **按 (code, side, rank) 去重**：同一天同一只票同一侧理论上只有 5 行，但接口偶尔
+    会吐重复行；同一批里出现重复主键会让批量 upsert 报错（与 `_lhb_rows` 同理）。
+    """
+    rows: dict[tuple[str, str, int], dict] = {}
+    for record in records:
+        try:
+            rank = int(record.get("序号") or 0)
+        except (TypeError, ValueError):
+            continue
+        # 只认前五：接口理论上就给 5 行，多出来的不写（避免主键名不副实）
+        if rank < 1 or rank > 5:
+            continue
+        seat_name = str(record.get("交易营业部名称") or "").strip()
+        if not seat_name:
+            continue
+        rows[(code, side, rank)] = {
+            "trade_date": trade_date,
+            "code": code,
+            "side": side,
+            "rank": rank,
+            "name": name,
+            "seat_name": seat_name,
+            "buy_amount": to_float(record.get("买入金额")),
+            "sell_amount": to_float(record.get("卖出金额")),
+            "net_amount": to_float(record.get("净额")),
+            "buy_ratio": to_float(record.get("买入金额-占总成交比例")),
+            "sell_ratio": to_float(record.get("卖出金额-占总成交比例")),
+        }
+    return list(rows.values())
+
+
 def _stock_rows(records: list[dict], trade_dates: set[date]) -> list[dict]:
     """把个股日频结果转成 StockDaily 行。
 
@@ -753,6 +794,70 @@ class DailyCollector:
             )
         with session_scope() as session:
             return upsert(session, Lhb, rows)
+
+    def collect_lhb_seats(self, trade_date: date, *, force: bool = False) -> int:
+        """龙虎榜买卖前五席位（东财个股详情）。依赖当天 `lhb` 已入库。
+
+        - 一只票买 / 卖各 1 次请求，源限速 1 次/秒，全市场一天约 2~4 分钟 ——
+          所以只在 `run_late`（17:30 / 19:30）跑，不进 15:05 主链。
+        - **默认只补缺**：买入 / 卖出两组都采到的票直接跳过，定时两趟不会重复花请求；
+          `force=True` 才全量重抓（回补脚本用）。
+        - `lhb` 当天 0 行时记 `partial`（与 `collect_lhb` 同口径）：晚间那趟再试。
+        """
+        with session_scope() as session:
+            pairs = session.execute(
+                select(Lhb.code, func.max(Lhb.name))
+                .where(Lhb.trade_date == trade_date)
+                .group_by(Lhb.code)
+            ).all()
+            # 「两只 side 都有」才算采完；只有一侧的会在下一趟补
+            done = set(
+                session.scalars(
+                    select(LhbSeat.code)
+                    .where(LhbSeat.trade_date == trade_date)
+                    .group_by(LhbSeat.code)
+                    .having(func.count(func.distinct(LhbSeat.side)) >= 2)
+                )
+            )
+
+        if not pairs:
+            # 龙虎榜还没发布（15:05 常见）：不记 failed，晚间再试
+            self._step_status = "partial"
+            self._step_note = "龙虎榜 0 行，席位明细等晚间重采"
+            return 0
+
+        todo = [(code, name) for code, name in pairs if force or code not in done]
+        if not todo:
+            self._step_note = f"席位已采过（{len(pairs)} 只），跳过"
+            return 0
+
+        rows: list[dict] = []
+        failures: list[str] = []
+        for code, name in todo:
+            for side in ("buy", "sell"):
+                try:
+                    records = self.ak.lhb_seat_detail(trade_date, code, side)
+                except Exception as exc:  # noqa: BLE001 - 单票失败不能拖垮整天
+                    failures.append(f"{code}/{side}: {type(exc).__name__}: {exc}")
+                    logger.warning("龙虎榜席位 %s %s %s 失败: %s", code, trade_date, side, exc)
+                    continue
+                rows.extend(_lhb_seat_rows(trade_date, code, name, side, records))
+
+        written = 0
+        if rows:
+            with session_scope() as session:
+                written = upsert(session, LhbSeat, rows)
+
+        if failures and not rows:
+            raise RuntimeError(
+                f"{trade_date} 席位明细全部失败（{len(failures)} 个请求）：{failures[0]}"
+            )
+        if failures:
+            self._step_status = "partial"
+            self._step_note = (
+                f"{len(failures)} 个席位请求失败，下次晚间重试（成功写入 {written} 行）"
+            )
+        return written
 
     def collect_reasons(self, trade_date: date) -> int:
         """涨停原因（**同花顺**口径，零 iFinD 配额）。
@@ -1583,6 +1688,7 @@ class DailyCollector:
             "limit_pool": LimitPool,
             "reasons": LimitReason,
             "lhb": Lhb,
+            "lhb_seats": LhbSeat,
             "lhb_institution": LhbInstitution,
             "sectors": SectorDaily,
         }
@@ -1635,6 +1741,13 @@ class DailyCollector:
             steps["lhb"] = self._step(
                 trade_date, "lhb", lambda: self.collect_lhb(trade_date)
             )
+        # 席位明细依赖上面那一步刚写的 `lhb`，必须排在它之后
+        if missing["lhb_seats"]:
+            steps["lhb_seats"] = self._step(
+                trade_date,
+                "lhb_seats",
+                lambda: self.collect_lhb_seats(trade_date),
+            )
         if missing["sentiment"]:
             # history=True：涨跌家数 / 涨跌超 5% / 打板效应留空，不写错日期
             steps["sentiment"] = self._step(
@@ -1670,7 +1783,8 @@ class DailyCollector:
 
         **不重跑 15:05 那套**：指数 / 三池 / 情绪 / 板块行情都已在库，重跑白花约 50 次调用。
 
-        配额：龙虎榜、机构席位、涨停题材零 iFinD 配额（akshare / 开盘红），任何档位都采；
+        配额：龙虎榜、席位明细、机构席位、涨停题材零 iFinD 配额（akshare / 开盘红），
+        任何档位都采；
         两融 / 北向与 `run()` 一样受 CORE_ONLY 约束（它们能回看，真让路也补得回来）。
 
         `skip_done`（2026-10-22 加）—— **只给「启动补采 / 回看补采」传 True**：
@@ -1695,6 +1809,10 @@ class DailyCollector:
 
         steps: dict[str, dict] = {}
         steps["lhb"] = late_step("lhb", lambda: self.collect_lhb(target))
+        # 席位明细跟着龙虎榜后面：依赖上面那一步写进去的行；默认只补缺，重跑很便宜
+        steps["lhb_seats"] = late_step(
+            "lhb_seats", lambda: self.collect_lhb_seats(target)
+        )
         steps["lhb_institution"] = late_step(
             "lhb_institution", lambda: self.collect_lhb_institution(target)
         )

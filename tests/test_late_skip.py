@@ -20,6 +20,7 @@ from app.services.usage import QuotaLevel
 DAY = date(2026, 10, 21)
 LATE_STEP_METHODS = (
     "collect_lhb",
+    "collect_lhb_seats",
     "collect_lhb_institution",
     "collect_themes",
     "collect_activity",
@@ -151,6 +152,7 @@ def test_run_late_skip_done_only_runs_missing(monkeypatch):
     assert result["steps"]["themes"]["status"] == "skipped"
     assert result["steps"]["lhb"]["status"] == "skipped"
     assert set(called) == {
+        "collect_lhb_seats",
         "collect_activity",
         "collect_etf",
         "collect_etf_bar",
@@ -161,7 +163,7 @@ def test_run_late_skip_done_only_runs_missing(monkeypatch):
 
 
 def test_run_late_full_run_by_default(monkeypatch):
-    """定时触发（默认 `skip_done=False`）：七步全跑，不因上次 ok 而跳过。"""
+    """定时触发（默认 `skip_done=False`）：所有晚间步骤全跑，不因上次 ok 而跳过。"""
     engine = _engine()
     collector, called = _prepare_run_late(
         monkeypatch, engine, ("lhb", "lhb_institution", "themes")

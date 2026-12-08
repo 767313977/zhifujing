@@ -1,7 +1,7 @@
 """涨停 / 跌停 / 炸板 与龙虎榜接口。"""
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
@@ -11,6 +11,7 @@ from app.api.deps import resolve_trade_date
 from app.db import get_research_db
 from app.models import (
     Lhb,
+    LhbSeat,
     LimitPool,
     LimitReason,
     StockBasic,
@@ -24,6 +25,10 @@ from app.schemas import (
     LadderBoardStock,
     LadderLevel,
     LhbOut,
+    LhbSeatDetailOut,
+    LhbSeatHistoryItem,
+    LhbSeatHistoryOut,
+    LhbSeatItem,
     LimitPoolOut,
     LimitStock,
     LimitStockTheme,
@@ -41,6 +46,7 @@ from app.services.limit_funnel import (
     load_funnel_inputs,
 )
 from app.services.trading_days import previous_trade_day
+from app.timeutil import today_cn
 
 router = APIRouter(prefix="/api", tags=["复盘"])
 
@@ -481,6 +487,95 @@ def lhb_list(
         )
     )
     return [LhbOut.model_validate(row) for row in rows]
+
+
+@router.get("/lhb/seats", response_model=LhbSeatDetailOut)
+def lhb_seats(
+    trade_date: date = Query(..., alias="date", description="交易日"),
+    code: str = Query(..., min_length=6, max_length=6, pattern=r"^\d{6}$"),
+    session: Session = Depends(get_research_db),
+) -> LhbSeatDetailOut:
+    """某只票某日的**买入 / 卖出前五营业部**（只读本地 `lhb_seat`）。
+
+    席位明细逐股逐日采集、成本高（一只票 2 次请求），只在晚间那趟跑；因此老日期可能
+    还没采到。`available=false` 表示**缺数据**，不是「没有席位」—— 前端按这个字段
+    提示「该日席位明细尚未采集」，不要把缺数据画成 0。
+    """
+    rows = list(
+        session.scalars(
+            select(LhbSeat)
+            .where(LhbSeat.trade_date == trade_date, LhbSeat.code == code)
+            .order_by(LhbSeat.side, LhbSeat.rank)
+        )
+    )
+    if rows:
+        name = rows[0].name
+    else:
+        # 还没采到席位时，至少把股票名给出来（取 `lhb` 那一行）
+        name = session.scalar(
+            select(Lhb.name)
+            .where(Lhb.trade_date == trade_date, Lhb.code == code)
+            .limit(1)
+        )
+
+    def item(row: LhbSeat) -> LhbSeatItem:
+        return LhbSeatItem(
+            seat_name=row.seat_name,
+            buy_amount=row.buy_amount,
+            sell_amount=row.sell_amount,
+            net_amount=row.net_amount,
+            buy_ratio=row.buy_ratio,
+            sell_ratio=row.sell_ratio,
+        )
+
+    return LhbSeatDetailOut(
+        trade_date=trade_date,
+        code=code,
+        name=name,
+        buy=[item(row) for row in rows if row.side == "buy"],
+        sell=[item(row) for row in rows if row.side == "sell"],
+        available=bool(rows),
+    )
+
+
+@router.get("/lhb/seats/history", response_model=LhbSeatHistoryOut)
+def lhb_seat_history(
+    seat_name: str = Query(..., min_length=2, max_length=128, description="营业部全名"),
+    days: int = Query(60, ge=5, le=250, description="回看多少自然日"),
+    session: Session = Depends(get_research_db),
+) -> LhbSeatHistoryOut:
+    """某营业部近 N 日的上榜记录（按「日期 + 个股」去重）。
+
+    同一只票同一天可能同时出现在买入榜和卖出榜，两行的金额是同一组数 —— 只保留
+    第一条，方向按净额正负给（`side`）。最多返回 100 条，按日期倒序。
+    """
+    cutoff = today_cn() - timedelta(days=days)
+    rows = list(
+        session.scalars(
+            select(LhbSeat)
+            .where(LhbSeat.seat_name == seat_name, LhbSeat.trade_date >= cutoff)
+            .order_by(LhbSeat.trade_date.desc(), LhbSeat.code, LhbSeat.side)
+        )
+    )
+    merged: dict[tuple[date, str], LhbSeatHistoryItem] = {}
+    for row in rows:
+        key = (row.trade_date, row.code)
+        if key in merged:
+            continue
+        merged[key] = LhbSeatHistoryItem(
+            trade_date=row.trade_date,
+            code=row.code,
+            name=row.name,
+            side="buy" if (row.net_amount or 0) >= 0 else "sell",
+            buy_amount=row.buy_amount,
+            sell_amount=row.sell_amount,
+            net_amount=row.net_amount,
+        )
+    return LhbSeatHistoryOut(
+        seat_name=seat_name,
+        days=days,
+        items=list(merged.values())[:100],
+    )
 
 
 @router.get("/limit/themes", response_model=LimitThemes)
