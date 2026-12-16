@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-11-15",
+  "updated_at": "2026-12-16",
   "description": "致富经统一出站允许名单（S6-A1）。DEFAULT=DENY：未列出的目标、端口、协议一律拒绝。域名按后缀匹配（xx.eastmoney.com 命中 eastmoney.com），IP literal 除严格回环外一律拒绝。",
   "default": "deny",
   "ip_literals": "deny_except_loopback",
@@ -161,6 +161,24 @@
       "purpose": "飞书国际版 webhook（larksuite.com）",
       "host_suffix": "larksuite.com",
       "ports": [443],
+      "protocols": ["tcp", "tls"],
+      "environments": ["development", "staging", "production"],
+      "enabled": true
+    },
+    {
+      "id": "E-THS-02",
+      "purpose": "iFinD 结果集 CSV 下载（o.thsi.cn，静态资源，不占 tools/call 配额）",
+      "host_suffix": "thsi.cn",
+      "ports": [80, 443],
+      "protocols": ["tcp", "tls"],
+      "environments": ["development", "staging", "production"],
+      "enabled": true
+    },
+    {
+      "id": "E-OPTBBS-01",
+      "purpose": "QVIX 中国波指（akshare index_option_*_qvix 实际来源 1.optbbs.com/d/csv/d/k.csv）",
+      "host_suffix": "optbbs.com",
+      "ports": [80, 443],
       "protocols": ["tcp", "tls"],
       "environments": ["development", "staging", "production"],
       "enabled": true

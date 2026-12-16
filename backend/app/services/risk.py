@@ -18,6 +18,7 @@ from collections import defaultdict
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -50,17 +51,30 @@ def get_pref(session: Session, user_id: int) -> dict[str, Any]:
     }
 
 
-def save_pref(session: Session, user_id: int, payload: dict[str, Any]) -> dict[str, Any]:
-    row = session.get(UserRiskPref, user_id)
-    if row is None:
-        row = UserRiskPref(user_id=user_id)
-        session.add(row)
+def _apply_pref(row: UserRiskPref, payload: dict[str, Any]) -> None:
     row.max_position_pct = payload.get("max_position_pct")
     row.max_theme_pct = payload.get("max_theme_pct")
     row.heat_consecutive = int(payload.get("heat_consecutive") or DEFAULTS["heat_consecutive"])
     row.heat_temperature = int(payload.get("heat_temperature") or DEFAULTS["heat_temperature"])
     row.strict_mode = bool(payload.get("strict_mode"))
-    session.commit()
+
+
+def save_pref(session: Session, user_id: int, payload: dict[str, Any]) -> dict[str, Any]:
+    row = session.get(UserRiskPref, user_id)
+    if row is None:
+        row = UserRiskPref(user_id=user_id)
+        session.add(row)
+    _apply_pref(row, payload)
+    try:
+        session.commit()
+    except IntegrityError:
+        # 并发首次保存同一用户：另一请求已插入，回滚后按更新重试
+        session.rollback()
+        row = session.get(UserRiskPref, user_id)
+        if row is None:
+            raise
+        _apply_pref(row, payload)
+        session.commit()
     return get_pref(session, user_id)
 
 

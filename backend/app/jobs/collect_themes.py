@@ -21,7 +21,7 @@ from datetime import date
 from sqlalchemy import delete, func, select
 
 from app.config import Settings, get_settings
-from app.db import session_scope
+from app.db import session_scope, upsert_many
 from app.models import LimitPool, StockConcept
 from app.sources.kaipanhong import KaipanhongSource
 
@@ -118,9 +118,11 @@ class ThemeCollector:
             session.execute(
                 delete(StockConcept).where(StockConcept.trade_date == trade_date)
             )
-            for row in rows:
-                session.merge(StockConcept(**row))
+            # 走公共 upsert_many（同批主键重复会先合并）：来源若把同一只票吐了
+            # 两行，直接 session.merge 会在 autoflush=False 下撞 (trade_date, code)
+            # 主键（与 2026-12-16 DDE 同类）。
+            written = upsert_many(session, StockConcept, rows)
         logger.info(
-            "%s 涨停题材落库 %d 行（天梯 %d 只）", trade_date, len(rows), len(ladder)
+            "%s 涨停题材落库 %d 行（天梯 %d 只）", trade_date, written, len(ladder)
         )
-        return len(rows)
+        return written

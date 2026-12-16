@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.db import session_scope
+from app.db import session_scope, upsert_many
 from app.external_guard import enabled as external_fetch_enabled
 from app.models import StockEventCache
 from app.runtime_context import user_research_write_blocked
@@ -49,16 +49,20 @@ def _write(code: str, kind: str, rows: list[dict]) -> None:
         logger.info("请求内跳过事件缓存写入：%s/%s", code, kind)
         return
     with session_scope() as session:
-        row = session.get(StockEventCache, (code, kind))
-        if row is None:
-            session.add(
-                StockEventCache(
-                    code=code, kind=kind, fetched_at=datetime.now(), payload=rows
-                )
-            )
-        else:
-            row.fetched_at = datetime.now()
-            row.payload = rows
+        # 走 SQLite 原子 upsert：同一只票并发打开时不会出现「都查到 None → 都 INSERT」
+        # 撞 (code, kind) 主键（与 2026-12-16 的写入竞态同类）。
+        upsert_many(
+            session,
+            StockEventCache,
+            [
+                {
+                    "code": code,
+                    "kind": kind,
+                    "fetched_at": datetime.now(),
+                    "payload": rows,
+                }
+            ],
+        )
 
 
 def peek(code: str, kind: str, session: Session | None = None) -> list[dict]:

@@ -730,6 +730,7 @@ def _sync_codes_three_levels(
     collector = DailyCollector(ifind=get_shared_client())
     synced = 0
     failed = 0
+    failed_codes: list[str] = []
     via_em = 0
     via_tencent = 0
     via_ifind = 0
@@ -820,6 +821,7 @@ def _sync_codes_three_levels(
                     logger.warning("补日线(iFinD) %s 失败：%s", code, exc)
         if not ok:
             failed += 1
+            failed_codes.append(code)
     if skipped_quota:
         logger.warning(
             "补日线：%d 只%s因 iFinD 兜底到上限（%d 只）本轮未补 —— "
@@ -831,6 +833,7 @@ def _sync_codes_three_levels(
     return {
         "synced": synced,
         "failed": failed,
+        "failed_codes": failed_codes,
         "needed": len(need),
         "via_eastmoney": via_em,
         "via_tencent": via_tencent,

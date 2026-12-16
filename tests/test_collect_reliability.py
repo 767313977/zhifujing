@@ -441,6 +441,8 @@ def _patch_push_ready(
         "app.jobs.push_brief.already_pushed",
         lambda day, task=None: pushed,
     )
+    # push_deferred 解除另有用例覆盖；这里只看补推顺序，避免访问真实库
+    monkeypatch.setattr(sched, "_clear_push_deferred", lambda day: None)
     collector = SimpleNamespace(has_collected=lambda day: collected)
     return sched, called, collector
 
@@ -509,8 +511,9 @@ def test_run_late_recomputes_fear_greed_before_pushes(monkeypatch):
     monkeypatch.setattr(scheduler, "tail_done", lambda day: True)
     monkeypatch.setattr(sched, "_push_if_ready", lambda *a, **k: called.append("push"))
     monkeypatch.setattr(sched, "_push_cb_redeem", lambda *a, **k: called.append("cb"))
-    # 本用例只验证恐贪 → 推送 → 转债提醒的顺序；DDE 缺口自愈另有用例覆盖
+    # 本用例只验证恐贪 → 推送 → 转债提醒的顺序；DDE/日线缺口自愈另有用例覆盖
     monkeypatch.setattr(sched, "_heal_hit_dde_gaps", lambda *a, **k: None)
+    monkeypatch.setattr(sched, "_heal_hit_kline_gaps", lambda *a, **k: None)
     monkeypatch.setattr(
         sched,
         "_collect_fear_greed",
@@ -697,6 +700,38 @@ def test_themes_rows_still_work(monkeypatch):
 
     written = _theme_collector(
         [{"code": "600000", "board_name": "芯片", "ladder_date": DAY}]
+    ).collect(DAY)
+
+    assert written == 1
+
+
+def test_reasons_duplicate_source_rows_are_merged(monkeypatch):
+    """来源对同一只票返回两行时合并落库，不再撞 (trade_date, code) 主键。"""
+    engine = _engine()
+    _patch_scope(monkeypatch, collect_reasons, engine)
+    _add_pool(engine, "600000")
+
+    written = _reason_collector(
+        [
+            {"code": "600000", "reason": "房地产+城市更新"},
+            {"code": "600000", "reason": "房地产+城市更新"},
+        ]
+    ).collect(DAY)
+
+    assert written == 1
+
+
+def test_themes_duplicate_source_rows_are_merged(monkeypatch):
+    """天梯来源若重复吐同一只票，合并落库，不再撞 (trade_date, code) 主键。"""
+    engine = _engine()
+    _patch_scope(monkeypatch, collect_themes, engine)
+    _add_pool(engine, "600000")
+
+    written = _theme_collector(
+        [
+            {"code": "600000", "board_name": "芯片", "ladder_date": DAY},
+            {"code": "600000", "board_name": "芯片", "ladder_date": DAY},
+        ]
     ).collect(DAY)
 
     assert written == 1
@@ -1110,6 +1145,76 @@ def test_heal_hit_dde_gaps_retries_partial_day_once(monkeypatch):
     # 已有 hit_dde_heal 标记 → 不再重复尝试
     sched._heal_hit_dde_gaps(DAY)
     assert len(calls) == 1
+
+
+def test_qvix_all_contracts_failed_raises(monkeypatch):
+    """QVIX 全部品种失败时必须抛错，不能写 0 行还让尾部保持 ok。"""
+    from app.jobs import collect_qvix
+
+    def boom(_api, _code, _name):
+        raise RuntimeError("external blocked")
+
+    monkeypatch.setattr(collect_qvix, "_rows", boom)
+
+    with pytest.raises(RuntimeError):
+        collect_qvix.refresh()
+
+
+def test_clear_push_deferred_only_when_sole_failure(monkeypatch):
+    """尾部唯一失败是 push_deferred 时补 ok；还有其它步骤失败则不解除。"""
+    engine = _engine()
+    _patch_scope(monkeypatch, scheduler, engine)
+    with Session(engine) as session:
+        session.add(
+            CollectLog(
+                trade_date=DAY,
+                task=scheduler.TAIL_TASK,
+                status="partial",
+                message="尾部链路部分失败（启动补采）：push_deferred",
+            )
+        )
+        session.commit()
+
+    sched = scheduler.DailyScheduler.__new__(scheduler.DailyScheduler)
+    sched._clear_push_deferred(DAY)
+
+    with Session(engine) as session:
+        statuses = list(
+            session.scalars(
+                select(CollectLog.status).where(
+                    CollectLog.trade_date == DAY,
+                    CollectLog.task == scheduler.TAIL_TASK,
+                )
+            )
+        )
+    assert statuses.count("ok") == 1
+
+    # 还有其它失败步骤时不能解除
+    engine2 = _engine()
+    _patch_scope(monkeypatch, scheduler, engine2)
+    with Session(engine2) as session:
+        session.add(
+            CollectLog(
+                trade_date=DAY,
+                task=scheduler.TAIL_TASK,
+                status="partial",
+                message="尾部链路部分失败（启动补采）：scan_patterns、push_deferred",
+            )
+        )
+        session.commit()
+
+    sched._clear_push_deferred(DAY)
+
+    with Session(engine2) as session:
+        statuses2 = list(
+            session.scalars(
+                select(CollectLog.status).where(
+                    CollectLog.trade_date == DAY,
+                    CollectLog.task == scheduler.TAIL_TASK,
+                )
+            )
+        )
+    assert "ok" not in statuses2
 
 
 # --------------------------------------------- #8 B1 预览的锁与共享客户端

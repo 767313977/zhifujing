@@ -150,6 +150,12 @@ def compute_range(ifind: IfindClient, start: date, end: date) -> list[dict]:
                 "erp": round(100 / pe - bond, 4),
             }
         )
+    if targets and not rows:
+        # 有目标交易日却一行都算不出来：通常是 PE/国债来源整体缺失，不能静默写 0 行
+        raise RuntimeError(
+            f"ERP {start}~{end}：{len(targets)} 个交易日无可用 PE/国债数据"
+            f"（PE {len(pe_map)} 天 / 国债 {len(bond_map)} 天）"
+        )
     return rows
 
 

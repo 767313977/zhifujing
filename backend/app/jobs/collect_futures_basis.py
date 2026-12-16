@@ -148,13 +148,18 @@ def compute_range(start: date, end: date) -> list[dict]:
         return []
 
     rows: list[dict] = []
+    failed: list[str] = []
     for code, cfg in CONTRACTS.items():
         try:
             contract_rows = _fetch_contract(code, cfg)
         except Exception:  # noqa: BLE001 - 单品种失败不该拖垮其它三个
             logger.exception("期指基差 %s 拉取失败", code)
+            failed.append(code)
             continue
         rows.extend(row for row in contract_rows if row["trade_date"] in targets)
+    if len(failed) == len(CONTRACTS):
+        # 四个品种全部失败时原来返回 [] → 写 0 行、尾部仍 ok，属于静默缺口
+        raise RuntimeError(f"期指基差四品种全部拉取失败：{'、'.join(failed)}")
     return rows
 
 

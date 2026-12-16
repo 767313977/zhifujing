@@ -100,14 +100,17 @@ def refresh() -> int:
     单品种失败只记日志、不拖垮另一个（两个来源是独立页面）。
     """
     total = 0
+    failures: list[str] = []
     for code, (api, name) in CONTRACTS.items():
         try:
             rows = _rows(api, code, name)
         except Exception:  # noqa: BLE001 - 单品种失败不该拖垮另一个
             logger.exception("QVIX 拉取失败：%s", api)
+            failures.append(api)
             continue
         if not rows:
             logger.warning("QVIX %s 未返回任何数据，请检查接口", api)
+            failures.append(api)
             continue
         # 来源会混进非交易日行（2026-10-17 体检发现 6 行，日期落在周末 / 节假日）。
         # 交易日历覆盖 1990 至今，按它过滤即可；日历为空（新库还没采）时**不过滤**，
@@ -125,6 +128,7 @@ def refresh() -> int:
                 )
             rows = kept
         if not rows:
+            failures.append(api)
             continue
         with session_scope() as session:
             written = upsert_many(session, VolatilityDaily, rows)
@@ -132,6 +136,15 @@ def refresh() -> int:
         logger.info(
             "QVIX %s：写入 %d 行（%s ~ %s）", code, written, rows[0]["trade_date"], rows[-1]["trade_date"]
         )
+    if total == 0:
+        # 原来这里返回 0，调度器只记「写入 0 行」、尾部仍 ok —— 实测 2026-11-06 起
+        # 来源被出站策略拒绝后静默断了 1 个多月。全部品种无数据必须显式报错。
+        raise RuntimeError(
+            f"QVIX 全部品种拉取失败或返回空数据（失败 {len(failures)}/{len(CONTRACTS)}："
+            f"{'、'.join(failures)}）"
+        )
+    if failures:
+        logger.warning("QVIX 部分品种失败：%s", "、".join(failures))
     return total
 
 

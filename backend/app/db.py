@@ -717,6 +717,12 @@ def upsert_many(session: Session, model, rows: list[dict]) -> int:
     for start in range(0, len(rows), _UPSERT_CHUNK):
         chunk = rows[start : start + _UPSERT_CHUNK]
         statement = sqlite_insert(table).values(chunk)
+        if not value_columns:
+            # 整张表只有主键列（如 stock_concept）：没有可更新的列，冲突时忽略即可
+            session.execute(
+                statement.on_conflict_do_nothing(index_elements=primary_keys)
+            )
+            continue
         session.execute(
             statement.on_conflict_do_update(
                 index_elements=primary_keys,
@@ -755,6 +761,12 @@ def upsert_many_fill(session: Session, model, rows: list[dict]) -> int:
     for start in range(0, len(rows), _UPSERT_CHUNK):
         chunk = rows[start : start + _UPSERT_CHUNK]
         statement = sqlite_insert(table).values(chunk)
+        if not value_columns:
+            # 整张表只有主键列：没有可更新的列，冲突时忽略
+            session.execute(
+                statement.on_conflict_do_nothing(index_elements=primary_keys)
+            )
+            continue
         session.execute(
             statement.on_conflict_do_update(
                 index_elements=primary_keys,

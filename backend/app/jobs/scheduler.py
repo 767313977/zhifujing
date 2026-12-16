@@ -195,6 +195,8 @@ HIT_DDE_HEAL_TASK = "hit_dde_heal"
 # 单次自愈最多重试几只：命中前 N 只里可能存在「来源本身就没历史」的新股，
 # 覆盖率永远不达标，必须限制重试数量。
 HIT_DDE_HEAL_MAX_CODES = 5
+# 命中日线缺口自愈的日志任务名（每个交易日最多尝试一次）
+HIT_KLINE_HEAL_TASK = "hit_kline_heal"
 
 
 def tail_done(day: date) -> bool:
@@ -983,6 +985,8 @@ class DailyScheduler:
         # 命中 DDE 历史缺口自愈：补最近几个「尾部 partial」交易日里仍不达标的票。
         # 覆盖率达标的票不会再发请求，且每个交易日最多尝试一次（`hit_dde_heal` 标记）。
         self._heal_hit_dde_gaps(today)
+        # 命中日线缺口自愈：同套路，补最近 partial 交易日的命中前 N 只日线
+        self._heal_hit_kline_gaps(today)
 
         # 转债强赎提醒必须**排在这里**（2026-10-30 复查 P1-2）：它读的是当天的转债
         # 快照，而快照在 `run_late` 的 `cb` 步骤才采（17:30）。放进 15:05 的复盘简报
@@ -1049,6 +1053,79 @@ class DailyScheduler:
                 self._push_pattern(pattern, today)
         except Exception:  # noqa: BLE001 - 同上
             logger.exception("%s：补推 %s 失败", reason, pattern)
+
+        # 15:05 若仅因 push_deferred 记了 partial，晚间推送成功后要补一条复核通过，
+        # 否则 20:00 告警仍会误报「尾部链只留下 partial」。
+        try:
+            if already_pushed(today):
+                with session_scope() as session:
+                    pattern_failed = bool(
+                        session.scalar(
+                            select(func.count())
+                            .select_from(CollectLog)
+                            .where(
+                                CollectLog.trade_date == today,
+                                CollectLog.task == pattern_task,
+                                CollectLog.status == "failed",
+                            )
+                        )
+                    )
+                if not pattern_failed:
+                    self._clear_push_deferred(today)
+        except Exception:  # noqa: BLE001 - 复核失败不该拖垮收盘后这一趟
+            logger.exception("%s：push_deferred 复核失败", reason)
+
+    def _clear_push_deferred(self, trade_date: date) -> None:
+        """当天尾部唯一失败是 `push_deferred` 且晚间补推完成后，追加一条 `daily_tail ok`。
+
+        背景：2026-10-22 起 15:05 基础采集未齐时 `_run_tail(allow_push=False)` 会跳过
+        推送并登记 `push_deferred`，尾部记 partial；晚间 `_push_if_ready` 补推成功后
+        原 partial 永远不会更新，20:00 仍会报「尾部链只留下 partial」。这里只在失败
+        清单恰好只有 `push_deferred` 时解除，其它步骤失败仍保留 partial；原 partial
+        记录保留用于审计。
+        """
+        with session_scope() as session:
+            latest = session.scalars(
+                select(CollectLog)
+                .where(
+                    CollectLog.trade_date == trade_date,
+                    CollectLog.task == TAIL_TASK,
+                    CollectLog.status == "partial",
+                )
+                .order_by(CollectLog.id.desc())
+            ).first()
+            if latest is None:
+                return
+            message = latest.message or ""
+            if "：" not in message:
+                return
+            failed = {
+                item.strip()
+                for item in message.split("：", 1)[1].split("、")
+                if item.strip()
+            }
+            if failed != {"push_deferred"}:
+                return
+            has_ok = session.scalar(
+                select(func.count())
+                .select_from(CollectLog)
+                .where(
+                    CollectLog.trade_date == trade_date,
+                    CollectLog.task == TAIL_TASK,
+                    CollectLog.status == "ok",
+                    CollectLog.id > latest.id,
+                )
+            )
+            if has_ok:
+                return
+        _record_log(
+            trade_date,
+            TAIL_TASK,
+            "ok",
+            0,
+            "晚间补推后复核通过：push_deferred 已解除（原 15:05 partial 记录保留）",
+        )
+        logger.info("%s：push_deferred 已解除，补写 daily_tail ok", trade_date)
 
     def _catch_up_late(self, collector: DailyCollector, today: date, reason: str) -> None:
         """把最近几天漏采的「收盘后那一趟」补上（上限 `CATCHUP_LOOKBACK_TRADING_DAYS`）。
@@ -1550,9 +1627,10 @@ class DailyScheduler:
 
         try:
             written = refresh()
-        except Exception:  # noqa: BLE001 - 波动率是增强读数，不该拖垮尾部链
+        except Exception as exc:  # noqa: BLE001 - 波动率是增强读数，不该拖垮尾部链
             logger.exception("中国波指采集失败")
             self._tail_failures.append("qvix")
+            _record_log(trade_date, "qvix", "failed", 0, f"QVIX 采集失败：{type(exc).__name__}: {exc}"[:200])
             return
         logger.info("中国波指 %s：写入 %d 行", trade_date, written)
 
@@ -1566,9 +1644,10 @@ class DailyScheduler:
 
         try:
             written = refresh()
-        except Exception:  # noqa: BLE001 - 基差是增强读数，不该拖垮尾部链
+        except Exception as exc:  # noqa: BLE001 - 基差是增强读数，不该拖垮尾部链
             logger.exception("期指基差计算失败")
             self._tail_failures.append("futures_basis")
+            _record_log(trade_date, "futures_basis", "failed", 0, f"期指基差采集失败：{type(exc).__name__}: {exc}"[:200])
             return
         logger.info("期指基差 %s：重算写入 %d 行", trade_date, written)
 
@@ -1582,9 +1661,10 @@ class DailyScheduler:
 
         try:
             written = refresh()
-        except Exception:  # noqa: BLE001 - ERP 是增强读数，不该拖垮尾部链
+        except Exception as exc:  # noqa: BLE001 - ERP 是增强读数，不该拖垮尾部链
             logger.exception("ERP 计算失败")
             self._tail_failures.append("erp")
+            _record_log(trade_date, "erp", "failed", 0, f"ERP 计算失败：{type(exc).__name__}: {exc}"[:200])
             return
         logger.info("ERP %s：重算写入 %d 天", trade_date, written)
 
@@ -1598,9 +1678,10 @@ class DailyScheduler:
 
         try:
             written = refresh()
-        except Exception:  # noqa: BLE001 - 估值是增强读数，不该拖垮尾部链
+        except Exception as exc:  # noqa: BLE001 - 估值是增强读数，不该拖垮尾部链
             logger.exception("指数估值采集失败")
             self._tail_failures.append("valuation")
+            _record_log(trade_date, "valuation", "failed", 0, f"指数估值采集失败：{type(exc).__name__}: {exc}"[:200])
             return
         logger.info("指数估值 %s：写入 %d 行", trade_date, written)
 
@@ -1665,10 +1746,22 @@ class DailyScheduler:
         from app.jobs.scan_patterns import backfill_top_kline
 
         try:
-            result = backfill_top_kline(trade_date, limit=self.settings.kline_hit_top_n)
-        except Exception:  # noqa: BLE001 - 日线补齐是增强，不该影响调度
+            result = backfill_top_kline(
+                trade_date,
+                limit=self.settings.kline_hit_top_n,
+                settings=self.settings,
+            )
+        except Exception as exc:  # noqa: BLE001 - 日线补齐是增强，不该影响调度
             logger.exception("命中日线补齐失败")
             self._tail_failures.append("backfill_hit_kline")
+            _record_log(
+                trade_date,
+                "backfill_hit_kline",
+                "failed",
+                0,
+                f"命中前 {self.settings.kline_hit_top_n} 只日线补齐异常："
+                f"{type(exc).__name__}: {exc}"[:200],
+            )
             return
         logger.info(
             "命中日线补齐 %s：命中 %s 只 / 需补 %s 只 → 补 %s 只"
@@ -1685,7 +1778,23 @@ class DailyScheduler:
         )
         if result.get("failed"):
             # 逐只补齐失败的票（来源无数据 / 三级源都不可用）只在日志里出现，
-            # 登记进失败清单让它在这天的尾部记录里也可见
+            # 登记进失败清单让它在这天的尾部记录里也可见；并把具体代码写进
+            # collect_log，数据管理页能直接定位。
+            codes = [str(code) for code in (result.get("failed_codes") or [])]
+            code_text = "、".join(codes[:5])
+            if len(codes) > 5:
+                code_text += f" 等 {len(codes)} 只"
+            _record_log(
+                trade_date,
+                "backfill_hit_kline",
+                "partial",
+                int(result.get("synced") or 0),
+                (
+                    f"命中前 {self.settings.kline_hit_top_n} 只日线补齐失败 "
+                    f"{result.get('failed')} 只"
+                    + (f"：{code_text}" if code_text else "")
+                )[:300],
+            )
             self._tail_failures.append("backfill_hit_kline")
 
     def _collect_kline(self, trade_date: date) -> None:
@@ -2211,6 +2320,74 @@ class DailyScheduler:
                 day,
                 status,
                 result.get("written", 0),
+            )
+
+    def _heal_hit_kline_gaps(self, today: date) -> None:
+        """补最近几个「尾部 partial」交易日里命中前 N 只的日线缺口（限额、幂等）。
+
+        与 `_heal_hit_dde_gaps` 同套路：只在晚间链/启动补采回看最近几个交易日，
+        只处理 `daily_tail` 仍是 partial 的日子；每个交易日最多尝试一次
+        （写 `hit_kline_heal` 日志作为标记），已补齐的票在 `backfill_top_kline`
+        里按「最后一根 < 最近交易日」判据自动跳过，不会重复请求。
+        """
+        from app.jobs.scan_patterns import backfill_top_kline
+
+        try:
+            days = _recent_trade_days(today, CATCHUP_LOOKBACK_TRADING_DAYS)
+        except Exception:  # noqa: BLE001 - 自愈失败不能拖垮收盘后这一趟
+            logger.exception("读取近期交易日失败，跳过命中日线缺口自愈")
+            return
+        for day in days:
+            with session_scope() as session:
+                attempted = session.scalar(
+                    select(func.count())
+                    .select_from(CollectLog)
+                    .where(
+                        CollectLog.trade_date == day,
+                        CollectLog.task == HIT_KLINE_HEAL_TASK,
+                    )
+                )
+            if attempted or not tail_partial(day):
+                continue
+            try:
+                result = backfill_top_kline(
+                    day,
+                    limit=self.settings.kline_hit_top_n,
+                    settings=self.settings,
+                )
+            except Exception as exc:  # noqa: BLE001 - 自愈失败不该拖垮收盘后这一趟
+                logger.exception("%s：命中日线缺口自愈失败", day)
+                _record_log(
+                    day,
+                    HIT_KLINE_HEAL_TASK,
+                    "failed",
+                    0,
+                    f"自愈失败：{type(exc).__name__}: {exc}"[:200],
+                )
+                continue
+            failed = int(result.get("failed") or 0)
+            codes = [str(code) for code in (result.get("failed_codes") or [])]
+            code_text = "、".join(codes[:5])
+            if len(codes) > 5:
+                code_text += f" 等 {len(codes)} 只"
+            status = "partial" if failed else "ok"
+            _record_log(
+                day,
+                HIT_KLINE_HEAL_TASK,
+                status,
+                int(result.get("synced") or 0),
+                (
+                    f"命中日线缺口自愈：需补 {result.get('pending', 0)} 只 → "
+                    f"补 {result.get('synced', 0)} 只，失败 {failed} 只"
+                    + (f"：{code_text}" if code_text else "")
+                )[:300],
+            )
+            logger.info(
+                "%s：命中日线缺口自愈 %s（补 %s / 失败 %s）",
+                day,
+                status,
+                result.get("synced", 0),
+                failed,
             )
 
     def _collect_board_flow(self, trade_date: date) -> None:

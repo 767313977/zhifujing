@@ -217,13 +217,15 @@ def aggregate(day: date, settings: Settings | None = None) -> dict:
             "有 %d 个板块的成分股名单对不上账（接口总数 > 实际取到），这些板块的净流入会略偏小",
             partial_members,
         )
-    # 被熔断中断时剩余板块根本没试过，记 ok 会让「当天资金流残缺」被日志掩盖
-    status = "partial" if aborted else "ok"
+    # 被熔断中断时剩余板块根本没试过；个别板块取不到也是实缺。两种情况都不应记 ok
+    #（原来只有 aborted 记 partial，零星失败会被日志掩盖）。
+    status = "partial" if (aborted or failed) else "ok"
     _record(
         day,
         status,
         written,
         f"{len(boards)} 个板块 / 名单 {member_day} / 逐股覆盖 {len(flows)} 只"
+        + (f" / 取不到 {failed} 个" if failed else "")
         + (f" / 连续失败中断，已处理 {calls} 次" if aborted else ""),
         cost,
     )

@@ -13,7 +13,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db import upsert, upsert_fill, upsert_many, upsert_many_fill
-from app.models import Base, StockDde
+from app.models import Base, StockConcept, StockDde
 
 DAY = date(2026, 12, 16)
 CODE = "300880"
@@ -90,6 +90,32 @@ def test_upsert_many_merges_duplicate_primary_keys():
         assert row is not None
         assert row.net_inflow == pytest.approx(5.0)
         assert row.dde == pytest.approx(6.0)
+
+
+def test_upsert_many_all_primary_key_table_uses_do_nothing():
+    """整张表只有主键列（stock_concept）时，冲突应忽略而不是生成空 SET 报错。"""
+    engine = _engine()
+    rows = [
+        {"trade_date": DAY, "code": CODE, "concept": "芯片"},
+        {"trade_date": DAY, "code": CODE, "concept": "芯片"},
+        {"trade_date": DAY, "code": CODE, "concept": "半导体"},
+    ]
+    with Session(engine) as session:
+        assert upsert_many(session, StockConcept, rows) == 2
+        session.commit()
+        # 再写一次已存在的组合：忽略冲突，不报错
+        assert (
+            upsert_many(
+                session,
+                StockConcept,
+                [{"trade_date": DAY, "code": CODE, "concept": "芯片"}],
+            )
+            == 1
+        )
+        session.commit()
+    with Session(engine) as session:
+        count = session.query(StockConcept).count()
+        assert count == 2
 
 
 def test_upsert_many_fill_merges_duplicate_primary_keys():

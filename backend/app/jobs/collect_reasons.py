@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from sqlalchemy import delete, func, select
 
 from app.config import Settings, get_settings
-from app.db import session_scope
+from app.db import session_scope, upsert_many
 from app.models import LimitPool, LimitReason, TradeCalendar
 from app.sources.ths_limit_up import ThsLimitUpSource
 
@@ -103,10 +103,11 @@ class ReasonCollector:
             session.execute(
                 delete(LimitReason).where(LimitReason.trade_date == trade_date)
             )
-            for record in records:
-                session.merge(LimitReason(**record))
-        logger.info("%s 涨停原因落库 %d 行", trade_date, len(records))
-        return len(records)
+            # 走公共 upsert_many（同批主键重复会先合并）：直接循环 session.merge
+            # 在 autoflush=False 下遇到来源重复代码仍会撞主键（与 2026-12-16 DDE 同类）。
+            written = upsert_many(session, LimitReason, records)
+        logger.info("%s 涨停原因落库 %d 行", trade_date, written)
+        return written
 
     def collect_range(
         self,
