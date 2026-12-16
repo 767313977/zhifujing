@@ -881,6 +881,28 @@ def test_collect_dde_store_uses_now_cn(monkeypatch):
     assert _count(engine, StockDde) == 1
 
 
+def test_collect_dde_store_merges_duplicate_dates(monkeypatch):
+    """来源对同一交易日返回两行（各带一列）时先合并，不撞 `(trade_date, code)` 主键。"""
+    engine = _engine()
+    _patch_scope(monkeypatch, collect_dde, engine)
+    _add_calendar(engine, DAY)
+    monkeypatch.setattr(collect_dde, "today_cn", lambda: DAY)
+    monkeypatch.setattr(
+        collect_dde, "now_cn", lambda: datetime(2026, 10, 21, 16, 0, tzinfo=CST)
+    )
+    parsed = [
+        {"trade_date": DAY, "code": "300880", "net_inflow": 29.8865, "dde": None},
+        {"trade_date": DAY, "code": "300880", "net_inflow": None, "dde": 29.8865},
+    ]
+
+    assert collect_dde._store("300880", parsed, truncated=False, note="收盘后") == 1
+    with Session(engine) as session:
+        row = session.get(StockDde, (DAY, "300880"))
+        assert row is not None
+        assert row.net_inflow == pytest.approx(29.8865)
+        assert row.dde == pytest.approx(29.8865)
+
+
 # --------------------------------------------- #8 B1 预览的锁与共享客户端
 def test_b1_intraday_skips_when_lock_busy(monkeypatch):
     """拿不到采集锁 → 直接跳过，不调用数据源。"""

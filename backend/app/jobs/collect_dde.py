@@ -127,6 +127,31 @@ def _truncated(answer: str) -> bool:
     return any(hint in answer for hint in _TRUNCATED_HINTS)
 
 
+def _merge_duplicate_dates(parsed: list[dict]) -> list[dict]:
+    """同一交易日出现多行时合并成一行（后出现的非空字段覆盖前面的）。
+
+    2026-12-16 实测：iFinD 对 300880 的 `12-15~12-16` 区间返回了两条 `2026-12-16`，
+    一条只有主力净流入、一条只有 5日DDE。`_store` 按日期查出「库里没有」后把两行
+    一起交给 `upsert_fill`，`session.get` 看不到同批待插入的行，于是两条都走 INSERT，
+    撞 `(trade_date, code)` 主键 —— 整只票回补失败、尾部链记 partial、20:00 触发告警。
+
+    按日期先合并再查缺补漏，既修掉重复主键，也保住两行各自带的列。
+    """
+    merged: dict[date, dict] = {}
+    order: list[date] = []
+    for item in parsed:
+        trade_date = item["trade_date"]
+        if trade_date not in merged:
+            merged[trade_date] = dict(item)
+            order.append(trade_date)
+            continue
+        target = merged[trade_date]
+        for name, value in item.items():
+            if value is not None:
+                target[name] = value
+    return [merged[trade_date] for trade_date in order]
+
+
 def _store(
     symbol: str, parsed: list[dict], *, truncated: bool, note: str, fill_only: bool = False
 ) -> int:
@@ -139,6 +164,7 @@ def _store(
     if not parsed:
         logger.warning("iFinD 没返回 %s 的 DDE 行（%s）", symbol, note)
         return 0
+    parsed = _merge_duplicate_dates(parsed)
 
     # 两轮过滤，理由不同：
     # ① **非交易日**：来源会把周末也列出来（净流入为空、DDE 延续前一交易日的值），
