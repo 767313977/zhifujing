@@ -375,7 +375,11 @@ def top_hit_codes(day: date, limit: int) -> list[str]:
 
 
 def backfill_top_hits(
-    day: date, *, days: int = DEFAULT_DAYS, limit: int = 50
+    day: date,
+    *,
+    days: int = DEFAULT_DAYS,
+    limit: int = 50,
+    only_codes: list[str] | None = None,
 ) -> dict:
     """把 `day` 命中列表里评分最高的 `limit` 只票的 DDE 补到最近 `days` 个交易日。
 
@@ -386,18 +390,38 @@ def backfill_top_hits(
     已经补够的**不发请求**（先看 `dde_coverage`）—— 否则尾部链路在部署日重启几次
     就白花 `limit`×次。
 
+    `only_codes` 给「缺口自愈」用：只检查传入的这几只（仍然会按覆盖率过滤已补够的），
+    不再重新取当天命中前 N 只。
+
     ⚠️ **提前中止也算失败**（2026-10-10 明确）：下面失败率过高时会 `break` 放弃本轮，
     它只体现在返回的 `failed` 上 —— 调度器（`scheduler._backfill_hit_dde`）现在把
     「`failed > 0`」当成这一步失败登记进尾部记录，所以提前中止不再静默（否则那几十只
-    票永远补不回来也没人知道）。
+    票永远补不回来也没人知道）。返回值里的 `failed_codes` / `failed_details` 供
+    数据管理页定位到具体是哪只票、什么错误（原来只有 `failed` 计数）。
     """
-    codes = top_hit_codes(day, limit)
+    if only_codes is not None:
+        codes: list[str] = []
+        for code in only_codes:
+            normalized = normalize_code(code)
+            if normalized and normalized not in codes:
+                codes.append(normalized)
+    else:
+        codes = top_hit_codes(day, limit)
+    base_result = {
+        "codes": len(codes),
+        "pending": 0,
+        "written": 0,
+        "calls": 0,
+        "failed": 0,
+        "failed_codes": [],
+        "failed_details": [],
+    }
     if not codes:
-        return {"codes": 0, "pending": 0, "written": 0, "calls": 0, "failed": 0}
+        return base_result
 
     trade_days = recent_trade_days(days, until=day)
     if not trade_days:
-        return {"codes": len(codes), "pending": 0, "written": 0, "calls": 0, "failed": 0}
+        return base_result
 
     start, end = trade_days[0], trade_days[-1]
     need = int(len(trade_days) * FILL_RATIO)
@@ -406,12 +430,22 @@ def backfill_top_hits(
 
     written = calls = failed = 0
     failures: list[str] = []
+    failure_details: list[str] = []
     for done, code in enumerate(pending, start=1):
         try:
             rows, used = collect_stock_dde_window(code, start, end)
         except Exception as exc:  # noqa: BLE001 - 单只票失败不该带走其余的
             failed += 1
             failures.append(code)
+            if len(failure_details) < 3:
+                reason = " ".join(str(exc).split())
+                if len(reason) > 120:
+                    reason = reason[:120] + "…"
+                failure_details.append(
+                    f"{code}（{type(exc).__name__}: {reason}）"
+                    if reason
+                    else f"{code}（{type(exc).__name__}）"
+                )
             logger.warning("命中 %s 的 DDE 补齐失败：%s", code, exc)
             # 连着失败说明源或配额出问题了，别再耗完 50 次
             if failed >= 5 and failed * 2 >= done:
@@ -427,6 +461,8 @@ def backfill_top_hits(
         "written": written,
         "calls": calls,
         "failed": failed,
+        "failed_codes": failures,
+        "failed_details": failure_details,
         "window": f"{start}~{end}",
     }
 

@@ -378,6 +378,7 @@ TAIL_STEPS = (
     "_backfill_hit_kline",
     "_backfill_hit_dde",
     "_scan_dde",
+    "_verify_hit_dde",
     "_collect_board_flow",
     "_maybe_remind_calibration",
 )
@@ -508,6 +509,8 @@ def test_run_late_recomputes_fear_greed_before_pushes(monkeypatch):
     monkeypatch.setattr(scheduler, "tail_done", lambda day: True)
     monkeypatch.setattr(sched, "_push_if_ready", lambda *a, **k: called.append("push"))
     monkeypatch.setattr(sched, "_push_cb_redeem", lambda *a, **k: called.append("cb"))
+    # 本用例只验证恐贪 → 推送 → 转债提醒的顺序；DDE 缺口自愈另有用例覆盖
+    monkeypatch.setattr(sched, "_heal_hit_dde_gaps", lambda *a, **k: None)
     monkeypatch.setattr(
         sched,
         "_collect_fear_greed",
@@ -901,6 +904,212 @@ def test_collect_dde_store_merges_duplicate_dates(monkeypatch):
         assert row is not None
         assert row.net_inflow == pytest.approx(29.8865)
         assert row.dde == pytest.approx(29.8865)
+
+
+def _dde_window_days() -> list[date]:
+    return [DAY - timedelta(days=index) for index in range(10)]
+
+
+def test_backfill_top_hits_reports_failure_details(monkeypatch):
+    """单只票失败时返回具体代码与错误原因（供数据管理页定位，不再只有计数）。"""
+    monkeypatch.setattr(collect_dde, "top_hit_codes", lambda day, limit: ["300880"])
+    monkeypatch.setattr(
+        collect_dde, "recent_trade_days", lambda days, until=None: _dde_window_days()
+    )
+    monkeypatch.setattr(collect_dde, "dde_coverage", lambda codes, start, end: {})
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("UNIQUE constraint failed: stock_dde.trade_date, stock_dde.code")
+
+    monkeypatch.setattr(collect_dde, "collect_stock_dde_window", boom)
+
+    result = collect_dde.backfill_top_hits(DAY, days=60, limit=50)
+
+    assert result["failed"] == 1
+    assert result["failed_codes"] == ["300880"]
+    assert "300880" in result["failed_details"][0]
+    assert "UNIQUE constraint failed" in result["failed_details"][0]
+
+
+def test_backfill_top_hits_only_codes_skips_top_hit_lookup(monkeypatch):
+    """自愈传 only_codes 时只补指定的票，不再重新查当天命中榜。"""
+
+    def _no_top_hit(*_args, **_kwargs):
+        raise AssertionError("传了 only_codes 不应再查 top_hit_codes")
+
+    monkeypatch.setattr(collect_dde, "top_hit_codes", _no_top_hit)
+    monkeypatch.setattr(
+        collect_dde, "recent_trade_days", lambda days, until=None: _dde_window_days()
+    )
+    monkeypatch.setattr(collect_dde, "dde_coverage", lambda codes, start, end: {})
+    called: list[str] = []
+
+    def fake_window(code, start, end):
+        called.append(code)
+        return 1, 1
+
+    monkeypatch.setattr(collect_dde, "collect_stock_dde_window", fake_window)
+
+    result = collect_dde.backfill_top_hits(
+        DAY, days=60, limit=50, only_codes=["600777"]
+    )
+
+    assert called == ["600777"]
+    assert result["pending"] == 1
+    assert result["written"] == 1
+    assert result["failed"] == 0
+
+
+def test_backfill_hit_dde_records_failed_codes(monkeypatch):
+    """调度器失败时把失败票与原因写进 collect_log，而不是只记步骤名。"""
+    from app.services import usage as usage_mod
+
+    engine = _engine()
+    _patch_scope(monkeypatch, scheduler, engine)
+    monkeypatch.setattr(
+        usage_mod, "quota_level", lambda day, settings=None: QuotaLevel.NORMAL
+    )
+    monkeypatch.setattr(
+        collect_dde,
+        "backfill_top_hits",
+        lambda *a, **k: {
+            "codes": 50,
+            "pending": 20,
+            "written": 137,
+            "calls": 38,
+            "failed": 1,
+            "failed_codes": ["300880"],
+            "failed_details": [
+                "300880（IntegrityError: UNIQUE constraint failed: stock_dde.trade_date, stock_dde.code）"
+            ],
+            "window": "2026-09-16~2026-12-16",
+        },
+    )
+    sched = scheduler.DailyScheduler.__new__(scheduler.DailyScheduler)
+    sched.settings = SimpleNamespace(dde_hit_top_n=50, dde_hit_days=60)
+    sched._tail_failures = []
+
+    sched._backfill_hit_dde(DAY)
+
+    assert scheduler.HIT_DDE_TASK in sched._tail_failures
+    with Session(engine) as session:
+        rows = list(
+            session.scalars(
+                select(CollectLog).where(CollectLog.task == scheduler.HIT_DDE_TASK)
+            )
+        )
+    assert len(rows) == 1
+    assert rows[0].status == "partial"
+    assert "300880" in (rows[0].message or "")
+    assert "IntegrityError" in (rows[0].message or "")
+
+
+def test_verify_hit_dde_clears_failure_when_coverage_met(monkeypatch):
+    """扫描补全当天行后覆盖率达标的：撤掉失败，不再让尾部记 partial。"""
+    engine = _engine()
+    _patch_scope(monkeypatch, scheduler, engine)
+    monkeypatch.setattr(collect_dde, "top_hit_codes", lambda day, limit: ["300880"])
+    monkeypatch.setattr(
+        collect_dde, "recent_trade_days", lambda days, until=None: _dde_window_days()
+    )
+    monkeypatch.setattr(
+        collect_dde, "dde_coverage", lambda codes, start, end: {"300880": 10}
+    )
+    sched = scheduler.DailyScheduler.__new__(scheduler.DailyScheduler)
+    sched.settings = SimpleNamespace(dde_hit_top_n=50, dde_hit_days=60)
+    sched._tail_failures = [scheduler.HIT_DDE_TASK, "other"]
+    sched._hit_dde_skipped = False
+
+    sched._verify_hit_dde(DAY)
+
+    assert sched._tail_failures == ["other"]
+    with Session(engine) as session:
+        row = session.scalars(
+            select(CollectLog).where(CollectLog.task == scheduler.HIT_DDE_TASK)
+        ).first()
+    assert row is not None
+    assert row.status == "ok"
+
+
+def test_verify_hit_dde_keeps_failure_and_logs_gap(monkeypatch):
+    """覆盖率确实不达标：保留失败，并在日志里写清哪只票缺多少。"""
+    engine = _engine()
+    _patch_scope(monkeypatch, scheduler, engine)
+    monkeypatch.setattr(collect_dde, "top_hit_codes", lambda day, limit: ["600777"])
+    monkeypatch.setattr(
+        collect_dde, "recent_trade_days", lambda days, until=None: _dde_window_days()
+    )
+    monkeypatch.setattr(
+        collect_dde, "dde_coverage", lambda codes, start, end: {"600777": 5}
+    )
+    sched = scheduler.DailyScheduler.__new__(scheduler.DailyScheduler)
+    sched.settings = SimpleNamespace(dde_hit_top_n=50, dde_hit_days=60)
+    sched._tail_failures = [scheduler.HIT_DDE_TASK]
+    sched._hit_dde_skipped = False
+
+    sched._verify_hit_dde(DAY)
+
+    assert scheduler.HIT_DDE_TASK in sched._tail_failures
+    with Session(engine) as session:
+        row = session.scalars(
+            select(CollectLog).where(CollectLog.task == scheduler.HIT_DDE_TASK)
+        ).first()
+    assert row is not None
+    assert row.status == "partial"
+    assert "600777(5/10)" in (row.message or "")
+
+
+def test_heal_hit_dde_gaps_retries_partial_day_once(monkeypatch):
+    """历史 partial 日期的缺口会按 only_codes 自愈，且每个交易日只尝试一次。"""
+    from app.services import usage as usage_mod
+
+    engine = _engine()
+    _patch_scope(monkeypatch, scheduler, engine)
+    monkeypatch.setattr(scheduler, "_recent_trade_days", lambda end, count: [PREV])
+    monkeypatch.setattr(scheduler, "tail_partial", lambda day: True)
+    monkeypatch.setattr(
+        usage_mod, "quota_level", lambda day, settings=None: QuotaLevel.NORMAL
+    )
+    monkeypatch.setattr(collect_dde, "top_hit_codes", lambda day, limit: ["600777"])
+    monkeypatch.setattr(
+        collect_dde, "recent_trade_days", lambda days, until=None: _dde_window_days()
+    )
+    monkeypatch.setattr(
+        collect_dde, "dde_coverage", lambda codes, start, end: {"600777": 5}
+    )
+    calls: list[tuple[date, list[str] | None]] = []
+
+    def fake_backfill(day, *, days, limit, only_codes=None):
+        calls.append((day, only_codes))
+        return {
+            "codes": len(only_codes or []),
+            "pending": len(only_codes or []),
+            "written": 9,
+            "calls": 2,
+            "failed": 0,
+            "failed_codes": [],
+            "failed_details": [],
+        }
+
+    monkeypatch.setattr(collect_dde, "backfill_top_hits", fake_backfill)
+    sched = scheduler.DailyScheduler.__new__(scheduler.DailyScheduler)
+    sched.settings = SimpleNamespace(dde_hit_top_n=50, dde_hit_days=60)
+
+    sched._heal_hit_dde_gaps(DAY)
+    assert calls == [(PREV, ["600777"])]
+    with Session(engine) as session:
+        rows = list(
+            session.scalars(
+                select(CollectLog).where(CollectLog.task == scheduler.HIT_DDE_HEAL_TASK)
+            )
+        )
+    assert len(rows) == 1
+    assert rows[0].status == "ok"
+    assert "600777(5/10)" in (rows[0].message or "")
+
+    # 已有 hit_dde_heal 标记 → 不再重复尝试
+    sched._heal_hit_dde_gaps(DAY)
+    assert len(calls) == 1
 
 
 # --------------------------------------------- #8 B1 预览的锁与共享客户端

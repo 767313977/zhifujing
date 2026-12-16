@@ -188,6 +188,14 @@ def _record_log(day: date, task: str, status: str, rows: int, message: str | Non
 # `already_pushed` 那道去重对没推送成功的情况不起作用。
 TAIL_TASK = "daily_tail"
 
+# 「命中前 N 只 DDE 补齐」在 `_tail_failures` 与 `collect_log` 里的任务名。
+HIT_DDE_TASK = "backfill_hit_dde"
+# 命中 DDE 缺口自愈的日志任务名（每个交易日最多尝试一次，防止反复花配额）。
+HIT_DDE_HEAL_TASK = "hit_dde_heal"
+# 单次自愈最多重试几只：命中前 N 只里可能存在「来源本身就没历史」的新股，
+# 覆盖率永远不达标，必须限制重试数量。
+HIT_DDE_HEAL_MAX_CODES = 5
+
 
 def tail_done(day: date) -> bool:
     """该日的尾部链路是否已经完整跑过一遍。
@@ -297,6 +305,9 @@ class DailyScheduler:
         # 真要彻底串行化会把「补几个只读读数」也压进采集锁、挡住用户触发的同步，
         # 代价大于收益。知道这一点即可，别再照着「不会有并发写」去推理。
         self._tail_failures: list[str] = []
+        # 本轮命中 DDE 补齐是否因配额让路而整段跳过；`_verify_hit_dde` 据此不把它
+        # 当成失败（让路是预期行为，缺口等配额正常后再补）。
+        self._hit_dde_skipped = False
 
     # ---------------------------------------------------------------- 生命周期
 
@@ -969,6 +980,10 @@ class DailyScheduler:
         # 三条定时链（17:30 / 19:30 / 22:35）与启动补采都会走到这里。
         self._push_if_ready(collector, today, reason)
 
+        # 命中 DDE 历史缺口自愈：补最近几个「尾部 partial」交易日里仍不达标的票。
+        # 覆盖率达标的票不会再发请求，且每个交易日最多尝试一次（`hit_dde_heal` 标记）。
+        self._heal_hit_dde_gaps(today)
+
         # 转债强赎提醒必须**排在这里**（2026-10-30 复查 P1-2）：它读的是当天的转债
         # 快照，而快照在 `run_late` 的 `cb` 步骤才采（17:30）。放进 15:05 的复盘简报
         # 里时那一节永远是空的，而且「新进入」只认当天，漏了就永久丢。
@@ -1366,6 +1381,7 @@ class DailyScheduler:
         # 每次运行先清空失败清单：各步在 except 分支里往这里登记步骤名，末尾据此
         # 决定记 `ok` 还是 `partial`（见 `_mark_tail`）。
         self._tail_failures = []
+        self._hit_dde_skipped = False
         # 推送与采集解耦：上面「已有数据」分支会跳过采集，但简报该发还是要发 ——
         # 否则那天采过一遍之后就不会再有简报了。
         self._collect_kline(today)
@@ -1428,6 +1444,10 @@ class DailyScheduler:
         self._backfill_hit_dde(today)
         # DDE 全市场扫描：这条链上**唯一要花十几二十次调用**的一步（前缀 × 单日）
         self._scan_dde(today)
+        # 全市场扫描已经把「当天」这一行写好（覆盖全部 5000+ 只）。回头按真实覆盖率
+        # 复核命中前 N 只：若刚才只是当天行冲突（像 2026-12-14 / 12-16），扫描补完
+        # 后覆盖率已达标，就不该把整天记成 partial、晚间推一条误导告警。
+        self._verify_hit_dde(today)
         # 板块资金流排在**最末尾**：它要用上面 DDE 那一步的逐股净流入，自己还要走
         # 370 多次开盘啦请求（约 2~3 分钟），零 iFinD 配额所以不受配额让路影响 ——
         # 依赖缺失时它自己会跳过（不写一堆 0，见 `collect_board_flow` 的守卫）
@@ -1939,20 +1959,32 @@ class DailyScheduler:
         内部把「逐只失败」吞掉、并在高失败率时**提前 break**（见那条 `logger.warning`
         "命中 DDE 补齐提前停止"），它只体现在返回的 `failed` 上 —— 不登记的话这天
         尾部仍记 `ok`，那几十只票永远补不回来也没人知道。
+
+        失败时把失败的股票代码与原因写进 `collect_log`（2026-12-16 加）：原来只有
+        「尾部链路部分失败：backfill_hit_dde」一句，数据管理页看不出是哪只票、什么错，
+        必须登服务器翻 journal。现在页面直接能看到 `300880（IntegrityError: ...）`。
         """
         from app.jobs.collect_dde import backfill_top_hits
         from app.services.usage import QuotaLevel, level_label, quota_level
 
         try:
             level = quota_level(trade_date, self.settings)
-        except Exception:  # noqa: BLE001 - 守卫查询失败不能拖垮尾部（如 database is locked）
+        except Exception as exc:  # noqa: BLE001 - 守卫查询失败不能拖垮尾部（如 database is locked）
             logger.exception("读取配额档位失败，跳过命中 DDE 补齐")
-            self._tail_failures.append("backfill_hit_dde")
+            self._tail_failures.append(HIT_DDE_TASK)
+            _record_log(
+                trade_date,
+                HIT_DDE_TASK,
+                "failed",
+                0,
+                f"读取配额档位失败：{type(exc).__name__}: {exc}"[:200],
+            )
             return
         if level >= QuotaLevel.PAUSE_HIT_DDE:
             # ⚠️ 这一档是**让路阶梯的第二级**（70 次/天、纯增强）：额度再紧一点就停它。
             # 排第一级的是 ETF（59 次/天，2026-10-16 对调）—— 同为增强，但 ETF 的下游
             # 只有净申赎面板的一个点，损失比这 50 只的 DDE 栏小
+            self._hit_dde_skipped = True
             logger.warning("命中 DDE 补齐跳过：%s", level_label(level))
             # 落一条 skipped 记录（2026-10-13 加）：配额让路原来只写 logger.warning，
             # `collect_log` 里连一行都没有 → 数据管理页看不出这天缺了 DDE，而尾部仍记
@@ -1960,7 +1992,7 @@ class DailyScheduler:
             # 事后查库才发现只有 34 只。任务名与 `_tail_failures` 用同一个，便于对照。
             _record_log(
                 trade_date,
-                "backfill_hit_dde",
+                HIT_DDE_TASK,
                 "skipped",
                 0,
                 f"配额让路，未补命中前 {self.settings.dde_hit_top_n} 只的 DDE 历史：{level_label(level)}",
@@ -1972,9 +2004,17 @@ class DailyScheduler:
                 days=self.settings.dde_hit_days,
                 limit=self.settings.dde_hit_top_n,
             )
-        except Exception:  # noqa: BLE001 - 这是增强项，不该影响调度
+        except Exception as exc:  # noqa: BLE001 - 这是增强项，不该影响调度
             logger.exception("命中 DDE 补齐失败")
-            self._tail_failures.append("backfill_hit_dde")
+            self._tail_failures.append(HIT_DDE_TASK)
+            _record_log(
+                trade_date,
+                HIT_DDE_TASK,
+                "failed",
+                0,
+                f"命中前 {self.settings.dde_hit_top_n} 只 DDE 补齐异常："
+                f"{type(exc).__name__}: {exc}"[:200],
+            )
             return
         logger.info(
             "命中 DDE 补齐 %s：命中 %s 只 / 需补 %s 只 → 写 %s 行（%s 次调用，失败 %s），窗口 %s",
@@ -1987,7 +2027,191 @@ class DailyScheduler:
             result.get("window"),
         )
         if result.get("failed"):
-            self._tail_failures.append("backfill_hit_dde")
+            failed = int(result.get("failed") or 0)
+            codes = [str(code) for code in (result.get("failed_codes") or [])]
+            details = [str(item) for item in (result.get("failed_details") or [])]
+            code_text = "、".join(codes[:5])
+            if len(codes) > 5:
+                code_text += f" 等 {len(codes)} 只"
+            message = f"命中前 {self.settings.dde_hit_top_n} 只 DDE 补齐失败 {failed} 只"
+            if code_text:
+                message += f"：{code_text}"
+            if details:
+                message += "；" + "；".join(details[:2])
+            _record_log(
+                trade_date,
+                HIT_DDE_TASK,
+                "partial",
+                int(result.get("written") or 0),
+                message[:300],
+            )
+            self._tail_failures.append(HIT_DDE_TASK)
+
+    def _verify_hit_dde(self, trade_date: date) -> None:
+        """全市场扫描后按**真实覆盖率**复核命中前 N 只的 DDE（2026-12-16 加）。
+
+        背景：2026-12-14 / 12-16 的告警都是「iFinD 对同一天返回两行 → 插入撞主键」，
+        而那一行随后就被 `_scan_dde` 的全市场扫描写好了；失败只发生在扫描前，数据其实
+        不缺。原来只要 `backfill_hit_dde` 记了失败，整条尾部就 partial、20:00 必推
+        一条告警。这里在 `_scan_dde` 之后按覆盖率复核：达标就把失败从清单里撤掉
+        （尾部落 ok），确实还缺历史（像 2026-12-11 的 600777）才保留失败并写清缺口。
+        配额让路（`_hit_dde_skipped`）是预期行为，不参与复核。
+        """
+        if getattr(self, "_hit_dde_skipped", False):
+            return
+        if HIT_DDE_TASK not in self._tail_failures:
+            return
+        from app.jobs.collect_dde import (
+            FILL_RATIO,
+            dde_coverage,
+            recent_trade_days,
+            top_hit_codes,
+        )
+
+        try:
+            codes = top_hit_codes(trade_date, self.settings.dde_hit_top_n)
+            trade_days = recent_trade_days(self.settings.dde_hit_days, until=trade_date)
+            if not codes or not trade_days:
+                return
+            start, end = trade_days[0], trade_days[-1]
+            need = int(len(trade_days) * FILL_RATIO)
+            have = dde_coverage(codes, start, end)
+        except Exception:  # noqa: BLE001 - 复核只是减少误报，失败时保留原失败状态
+            logger.exception("命中 DDE 覆盖率复核失败，保留原失败记录")
+            return
+
+        missing = [code for code in codes if have.get(code, 0) < need]
+        if not missing:
+            self._tail_failures = [name for name in self._tail_failures if name != HIT_DDE_TASK]
+            _record_log(
+                trade_date,
+                HIT_DDE_TASK,
+                "ok",
+                len(codes),
+                f"覆盖率复核通过：命中前 {len(codes)} 只 DDE 均达 "
+                f"{need}/{len(trade_days)}（失败部分已由后续扫描补齐）",
+            )
+            logger.info(
+                "命中 DDE 覆盖率复核 %s：%d 只全部达标，撤回 backfill_hit_dde 失败记录",
+                trade_date,
+                len(codes),
+            )
+            return
+
+        detail = "、".join(
+            f"{code}({have.get(code, 0)}/{len(trade_days)})" for code in missing[:5]
+        )
+        if len(missing) > 5:
+            detail += f" 等 {len(missing)} 只"
+        _record_log(
+            trade_date,
+            HIT_DDE_TASK,
+            "partial",
+            0,
+            f"覆盖率复核仍有缺口：{len(missing)}/{len(codes)} 只未达 "
+            f"{need}/{len(trade_days)}：{detail}"[:300],
+        )
+
+    def _heal_hit_dde_gaps(self, today: date) -> None:
+        """补最近几个「尾部 partial」交易日里命中前 N 只的 DDE 历史缺口（限额、幂等）。
+
+        为什么要有：像 2026-12-11 的 600777，失败时丢了 9 个交易日；后续扫描只写
+        「当天」一行，历史缺口不会自己回来，之前只能人工补。这里在晚间链（17:30 /
+        19:30 / 22:35 与启动补采）里自动回看最近 `CATCHUP_LOOKBACK_TRADING_DAYS` 天，
+        只处理 `daily_tail` 仍是 partial 且覆盖率不达标的票。
+
+        限额与幂等：
+        - 每个交易日只尝试一次（写一条 `hit_dde_heal` 日志作为标记），失败也不反复烧配额；
+        - 单日最多重试 `HIT_DDE_HEAL_MAX_CODES` 只（新股 / 来源缺历史的票覆盖率永远不达标）；
+        - 配额处于让路档时整段跳过。
+        """
+        from app.jobs.collect_dde import (
+            FILL_RATIO,
+            backfill_top_hits,
+            dde_coverage,
+            recent_trade_days,
+            top_hit_codes,
+        )
+        from app.services.usage import QuotaLevel, level_label, quota_level
+
+        try:
+            days = _recent_trade_days(today, CATCHUP_LOOKBACK_TRADING_DAYS)
+        except Exception:  # noqa: BLE001 - 自愈失败不能拖垮收盘后这一趟
+            logger.exception("读取近期交易日失败，跳过命中 DDE 缺口自愈")
+            return
+        if not days:
+            return
+        try:
+            level = quota_level(today, self.settings)
+        except Exception:  # noqa: BLE001
+            logger.exception("读取配额档位失败，跳过命中 DDE 缺口自愈")
+            return
+
+        for day in days:
+            with session_scope() as session:
+                attempted = session.scalar(
+                    select(func.count())
+                    .select_from(CollectLog)
+                    .where(
+                        CollectLog.trade_date == day,
+                        CollectLog.task == HIT_DDE_HEAL_TASK,
+                    )
+                )
+            if attempted:
+                continue
+            if not tail_partial(day):
+                continue
+            if level >= QuotaLevel.PAUSE_HIT_DDE:
+                logger.info("命中 DDE 缺口自愈跳过（%s）：%s", day, level_label(level))
+                continue
+            try:
+                codes = top_hit_codes(day, self.settings.dde_hit_top_n)
+                trade_days = recent_trade_days(self.settings.dde_hit_days, until=day)
+                if not codes or not trade_days:
+                    continue
+                start, end = trade_days[0], trade_days[-1]
+                need = int(len(trade_days) * FILL_RATIO)
+                have = dde_coverage(codes, start, end)
+                gaps = [code for code in codes if have.get(code, 0) < need]
+                if not gaps:
+                    _record_log(day, HIT_DDE_HEAL_TASK, "skipped", 0, "复核无缺口，无需自愈")
+                    continue
+                retry = gaps[:HIT_DDE_HEAL_MAX_CODES]
+                result = backfill_top_hits(
+                    day,
+                    days=self.settings.dde_hit_days,
+                    limit=self.settings.dde_hit_top_n,
+                    only_codes=retry,
+                )
+            except Exception as exc:  # noqa: BLE001 - 自愈失败不该拖垮收盘后这一趟
+                logger.exception("%s：命中 DDE 缺口自愈失败", day)
+                _record_log(
+                    day,
+                    HIT_DDE_HEAL_TASK,
+                    "failed",
+                    0,
+                    f"自愈失败：{type(exc).__name__}: {exc}"[:200],
+                )
+                continue
+            status = "partial" if result.get("failed") else "ok"
+            detail = "、".join(
+                f"{code}({have.get(code, 0)}/{len(trade_days)})" for code in retry
+            )
+            _record_log(
+                day,
+                HIT_DDE_HEAL_TASK,
+                status,
+                int(result.get("written") or 0),
+                f"命中 DDE 缺口自愈：待补 {len(gaps)} 只，本轮重试 {len(retry)} 只（{detail}）"
+                f"→ 写 {result.get('written', 0)} 行 / {result.get('calls', 0)} 次调用，"
+                f"失败 {result.get('failed', 0)}"[:300],
+            )
+            logger.info(
+                "%s：命中 DDE 缺口自愈 %s，写入 %s 行",
+                day,
+                status,
+                result.get("written", 0),
+            )
 
     def _collect_board_flow(self, trade_date: date) -> None:
         """板块资金流：开盘啦成分股 × 逐股净流入（见 `collect_board_flow` 模块）。

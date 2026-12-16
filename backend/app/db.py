@@ -601,6 +601,44 @@ def user_schema_report() -> dict:
     }
 
 
+def _merge_duplicate_keys(model, rows: list[dict], *, fill: bool) -> list[dict]:
+    """同一批写入里主键重复时先合并（后出现的行覆盖前面的；`fill=True` 时 None 不覆盖非空）。
+
+    数据源对同一主键返回多行并不罕见（2026-12-16 iFinD 对 300880 的同一交易日返回了
+    两条 DDE 行，一条只有主力净流入、一条只有 5日DDE）。`upsert_fill` 的
+    `session.get` 看不到同批待插入的行，`upsert_many*` 的 SQLite `ON CONFLICT DO UPDATE`
+    也不允许同一条语句影响同一行两次 —— 两处都会直接抛 IntegrityError，一步失败就让
+    整条尾部链路记 partial、20:00 推告警。把去重放在所有 upsert 的公共入口，任何采集
+    模块都不会再被上游重复行打断；调用方的业务校验（如 `collect_dde._merge_duplicate_dates`）
+    仍保留，形成双保险。
+    """
+    if len(rows) <= 1:
+        return rows
+    pks = [column.name for column in model.__table__.primary_key.columns]
+    merged: dict[tuple, dict] = {}
+    order: list[tuple] = []
+    dropped = 0
+    for row in rows:
+        key = tuple(row[name] for name in pks)
+        if key not in merged:
+            merged[key] = dict(row)
+            order.append(key)
+            continue
+        dropped += 1
+        target = merged[key]
+        for name, value in row.items():
+            if fill and value is None and target.get(name) is not None:
+                continue
+            target[name] = value
+    if dropped:
+        logger.warning(
+            "%s 同批出现 %d 行重复主键，已按主键合并后写入",
+            model.__tablename__,
+            dropped,
+        )
+    return [merged[key] for key in order]
+
+
 def upsert(session: Session, model, rows: list[dict]) -> int:
     """按主键 upsert，保证重复采集幂等。
 
@@ -610,6 +648,7 @@ def upsert(session: Session, model, rows: list[dict]) -> int:
     只适合几十到几百行的小批量 —— 它逐行 `session.merge`，每行都要先 SELECT
     一次。上万行请用 `upsert_many`。
     """
+    rows = _merge_duplicate_keys(model, rows, fill=False)
     for row in rows:
         session.merge(model(**row))
     return len(rows)
@@ -624,6 +663,7 @@ def upsert_fill(session: Session, model, rows: list[dict]) -> int:
 
     非空的新值照常覆盖（订正仍然生效），只有「新的空 vs 库里的非空」才保留旧值。
     """
+    rows = _merge_duplicate_keys(model, rows, fill=True)
     table = model.__table__
     pks = [column.name for column in table.primary_key.columns]
     for row in rows:
@@ -663,6 +703,7 @@ def upsert_many(session: Session, model, rows: list[dict]) -> int:
     """
     if not rows:
         return 0
+    rows = _merge_duplicate_keys(model, rows, fill=False)
 
     table = model.__table__
     primary_keys = [column.name for column in table.primary_key.columns]
@@ -701,6 +742,7 @@ def upsert_many_fill(session: Session, model, rows: list[dict]) -> int:
     """
     if not rows:
         return 0
+    rows = _merge_duplicate_keys(model, rows, fill=True)
 
     table = model.__table__
     primary_keys = [column.name for column in table.primary_key.columns]
