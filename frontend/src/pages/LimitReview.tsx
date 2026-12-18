@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, isNoDataError } from '../api/client'
-import type { LimitPool, LimitThemes, PromotionSeries } from '../api/types'
+import type {
+  LimitPool,
+  LimitThemes,
+  PromotionFunnel as PromotionFunnelData,
+  PromotionFunnelDateItem,
+  PromotionSeries,
+} from '../api/types'
 import Alert from '../components/Alert'
+import DateContextNotice from '../components/DateContextNotice'
 import EChart from '../components/EChart'
 import type { ChartOption } from '../components/EChart'
 import LadderBoard from '../components/LadderBoard'
@@ -10,6 +17,7 @@ import LimitConclusion from '../components/LimitConclusion'
 import LoadState from '../components/LoadState'
 import LimitTable from '../components/LimitTable'
 import Panel from '../components/Panel'
+import PromotionFunnel from '../components/PromotionFunnel'
 import {
   AXIS_LABEL,
   AXIS_LINE,
@@ -21,6 +29,7 @@ import {
   TOOLTIP,
 } from '../lib/chart'
 import { fmtInt, fmtNum, fmtPct, fmtShortDate, toneOf } from '../lib/format'
+import { useChartThemeVersion } from '../components/ChartFrame'
 
 /** 首封时间分桶。首封越早说明资金越坚决，所以时间分布是强度的直接体现。 */
 const TIME_BUCKETS: { label: string; from: number; to: number }[] = [
@@ -36,7 +45,21 @@ const TIME_BUCKETS: { label: string; from: number; to: number }[] = [
 /** 晋级率只展示样本量足够的档位；4进5 及以上每日基数常只有 1-3 只，会 0/100 反复跳。 */
 const CHART_LEVELS = [1, 2, 3]
 
+/** 日期摘要是**池数据**可信度，逐券是否可验证由打开后的漏斗计算给出。 */
+const FUNNEL_QUALITY_LABEL: Record<string, string> = {
+  VERIFIED: '池数据可信',
+  PARTIAL: '池数据部分可信',
+  UNVERIFIED: '池数据不可信',
+  NOT_COLLECTED: '未采集',
+}
+
 export default function LimitReview() {
+  const chartTheme = useChartThemeVersion()
+  // A01：URL 只读来源日，不改变原有日期状态初值、选择事件与请求参数。
+  const sourceDate =
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('date')
   const [date, setDate] = useState<string | null>(null)
   const [dates, setDates] = useState<string[]>([])
   const [pool, setPool] = useState<LimitPool | null>(null)
@@ -50,6 +73,14 @@ export default function LimitReview() {
   const [industryFilter, setIndustryFilter] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [view, setView] = useState<'review' | 'funnel'>('review')
+  const [funnelDate, setFunnelDate] = useState<string | null>(null)
+  const [funnelDates, setFunnelDates] = useState<PromotionFunnelDateItem[]>([])
+  const [funnelDatesError, setFunnelDatesError] = useState<string | null>(null)
+  const [funnel, setFunnel] = useState<PromotionFunnelData | null>(null)
+  const [funnelError, setFunnelError] = useState<string | null>(null)
+  const [funnelLoading, setFunnelLoading] = useState(false)
+  const funnelSeq = useRef(0)
 
   useEffect(() => {
     api.dates().then(setDates).catch(() => setDates([]))
@@ -111,6 +142,51 @@ export default function LimitReview() {
       stale = true
     }
   }, [date, load])
+
+  /**
+   * 漏斗只在切到该 Tab 时取；日期一变先清空，再用 seq 丢弃旧日期的晚到响应，
+   * 避免「页面显示新日期、内容却是旧日期」。
+   */
+  useEffect(() => {
+    if (view !== 'funnel') return
+    const seq = ++funnelSeq.current
+    setFunnel(null)
+    setFunnelError(null)
+    setFunnelLoading(true)
+    api
+      .promotionFunnel(funnelDate)
+      .then((data) => {
+        if (seq === funnelSeq.current) setFunnel(data)
+      })
+      .catch((err: Error) => {
+        if (seq !== funnelSeq.current) return
+        setFunnel(null)
+        setFunnelError(isNoDataError(err) ? null : err.message)
+      })
+      .finally(() => {
+        if (seq === funnelSeq.current) setFunnelLoading(false)
+      })
+    return () => {
+      funnelSeq.current += 1
+    }
+  }, [funnelDate, view])
+
+  /** 漏斗日期列表按需加载，不复用旧 Tab 的 `api.dates()`（那个只覆盖有数据的日期）。 */
+  useEffect(() => {
+    if (view !== 'funnel' || funnelDates.length > 0) return
+    let stale = false
+    api
+      .promotionFunnelDates(255)
+      .then((data) => {
+        if (!stale) setFunnelDates(data.dates)
+      })
+      .catch((err: Error) => {
+        if (!stale) setFunnelDatesError(err.message)
+      })
+    return () => {
+      stale = true
+    }
+  }, [view, funnelDates.length])
 
   const stocks = useMemo(() => pool?.stocks ?? [], [pool])
 
@@ -210,6 +286,7 @@ export default function LimitReview() {
   }, [stocks])
 
   const promotionOption = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!promotion || promotion.dates.length === 0) return {}
     const labels = promotion.dates.map(fmtShortDate)
     const seriesFor = (label: string, data: (number | null)[], color: string) => ({
@@ -266,9 +343,10 @@ export default function LimitReview() {
       },
       series,
     }
-  }, [promotion])
+  }, [promotion, chartTheme])
 
   const timeOption = useMemo<ChartOption>(() => {
+    void chartTheme
     return {
       grid: { ...GRID, top: 18, bottom: 8 },
       tooltip: { ...TOOLTIP, trigger: 'axis' as const, axisPointer: { type: 'shadow' as const } },
@@ -296,7 +374,7 @@ export default function LimitReview() {
         },
       ],
     }
-  }, [timeDistribution])
+  }, [timeDistribution, chartTheme])
 
   /**
    * 晋级率序列里「所选涨停池那一天」的下标。
@@ -323,22 +401,76 @@ export default function LimitReview() {
 
   const toolbar = (
     <>
-      <span className="num hidden text-[13px] text-fg-dim lg:inline">
-        {loading ? '加载中…' : error ? '—' : `${stocks.length} 只涨停`}
-      </span>
-      <select
-        value={date ?? ''}
-        onChange={(event) => setDate(event.target.value || null)}
-        className="num border border-line bg-ink-900 px-2 py-[3px] text-[13px] text-fg outline-none focus:border-fg-dim"
-      >
-        <option value="">最新</option>
-        {/* 倒序渲染：最近的排最上面。原先是升序，展开后要一路滚到底才够得着昨天 */}
-        {[...dates].reverse().map((item) => (
-          <option key={item} value={item}>
-            {item}
-          </option>
+      <div className="flex items-center gap-1">
+        {(
+          [
+            ['review', '涨停复盘'],
+            ['funnel', '晋级漏斗'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={view === key}
+            onClick={() => setView(key)}
+            className={[
+              'border px-2 py-[3px] text-[13px] transition-colors',
+              view === key
+                ? 'border-accent/50 text-accent'
+                : 'border-line text-fg-muted hover:text-fg',
+            ].join(' ')}
+          >
+            {label}
+          </button>
         ))}
-      </select>
+      </div>
+      <span className="num hidden text-[13px] text-fg-dim lg:inline">
+        {view === 'funnel'
+          ? funnelLoading
+            ? '加载中…'
+            : funnelError
+              ? '—'
+              : funnel
+                ? funnel.levels.length > 0
+                  ? `${funnel.levels.reduce((sum, item) => sum + item.base, 0)} 只基数`
+                  : '暂无可信基数'
+                : '—'
+          : loading
+            ? '加载中…'
+            : error
+              ? '—'
+              : `${stocks.length} 只涨停`}
+      </span>
+      {view === 'funnel' ? (
+        <select
+          id="funnel-date-select"
+          value={funnelDate ?? ''}
+          onChange={(event) => setFunnelDate(event.target.value || null)}
+          className="num border border-line bg-ink-900 px-2 py-[3px] text-[13px] text-fg outline-none focus:border-fg-dim"
+        >
+          <option value="">最新</option>
+          {[...funnelDates].reverse().map((item) => (
+            <option key={item.trade_date} value={item.trade_date}>
+              {item.trade_date} · {FUNNEL_QUALITY_LABEL[item.quality_status] ?? item.quality_status}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <select
+          id="limit-date-select"
+          value={date ?? ''}
+          onChange={(event) => setDate(event.target.value || null)}
+          className="num border border-line bg-ink-900 px-2 py-[3px] text-[13px] text-fg outline-none focus:border-fg-dim"
+        >
+          <option value="">最新</option>
+          {/* 倒序渲染：最近的排最上面。原先是升序，展开后要一路滚到底才够得着昨天 */}
+          {[...dates].reverse().map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </select>
+      )}
     </>
   )
 
@@ -385,6 +517,46 @@ export default function LimitReview() {
         <Alert onClose={() => setError(null)}>{error}</Alert>
       )}
 
+      {sourceDate ? (
+        <div className="mb-2 rounded border border-line bg-ink-900 px-3 py-2">
+          {view === 'funnel' ? (
+            <DateContextNotice
+              sourceDate={sourceDate}
+              currentDate={funnel?.trade_date}
+              loaded={!funnelLoading}
+              targetId="funnel-date-select"
+              options={funnelDates.length ? funnelDates.map((item) => item.trade_date) : undefined}
+            />
+          ) : (
+            <DateContextNotice
+              sourceDate={sourceDate}
+              currentDate={pool?.trade_date}
+              loaded={!loading && !error}
+              targetId="limit-date-select"
+              options={dates.length ? dates : undefined}
+            />
+          )}
+        </div>
+      ) : null}
+
+      {view === 'funnel' ? (
+        <Panel
+          title="涨停晋级漏斗"
+          meta={
+            <span className="num">
+              按昨日连板档 · 昨日池不可信时只展示基数，不计算成功率
+            </span>
+          }
+          delay={40}
+        >
+          {funnelDatesError && (
+            <div className="border-b border-line-soft px-3 py-2 text-[12px] text-danger">
+              漏斗日期加载失败：{funnelDatesError}
+            </div>
+          )}
+          <PromotionFunnel data={funnel} loading={funnelLoading} error={funnelError} />
+        </Panel>
+      ) : (
       <div className="space-y-4">
         {/* 结论条（规范 v1 §5 Phase 5）：涨停家数 / 最高板 / 炸板 / 主线，
             全部取自本页已加载的数据。晋级率只在下面「连板晋级率」面板出现一次，
@@ -583,6 +755,7 @@ export default function LimitReview() {
           stocks={visibleStocks}
           loading={loading}
           delay={240}
+          asOfDate={date}
           // 只有当日真有涨停时才给筛选条：没有票时它给不出任何选项
           header={stocks.length > 0 ? industryBar : undefined}
           // 被筛空不是「当日无数据」，别让这两件事混成一句话
@@ -597,8 +770,10 @@ export default function LimitReview() {
           stocks={broken?.stocks ?? []}
           loading={loading}
           delay={280}
+          asOfDate={date}
         />
       </div>
+      )}
     </Layout>
   )
 }

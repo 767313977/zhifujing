@@ -4,9 +4,12 @@ import type { LimitStock, PoolType } from '../api/types'
 import { fmtAmount, fmtInt, fmtNum, fmtPct, fmtSealTime, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs, SortValue } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 import { rememberStockList } from '../lib/stockNav'
 import Panel from './Panel'
+import QuickResearch from './QuickResearch'
 import SortTh from './SortTh'
+import TableCopyActions from './TableCopyActions'
 
 interface LimitTableProps {
   type: PoolType
@@ -24,6 +27,8 @@ interface LimitTableProps {
   emptyText?: string
   /** 是否播浮现动画（默认开）。Tab 内复用的表传 false，避免每次切换重播（复查 P2-7） */
   animate?: boolean
+  /** 当前数据日：传给「快速研究」侧栏做缓存键 */
+  asOfDate?: string | null
 }
 
 interface Column {
@@ -44,6 +49,11 @@ interface Column {
    * 两套名字最容易出现「点 A 列排的是 B 列」。
    */
   sortValue?: (stock: LimitStock) => SortValue
+  /**
+   * 「复制整表」用的值。默认复用 `sortValue`（数字列给原始数字，Excel 能直接算）。
+   * 展示文案与排序值不一致的列（几天几板、封板时间）在这里单独给。
+   */
+  exportValue?: (stock: LimitStock) => string | number | null | undefined
 }
 
 /** `th` 与 `td` 共用的窄屏隐藏类。**不要再在两处各写一遍字符串**，写歪一处就错位。 */
@@ -79,7 +89,15 @@ const TITLES: Record<PoolType, string> = {
  */
 function buildColumns(
   type: PoolType,
-  { hasBoard = false, hasReason = false }: { hasBoard?: boolean; hasReason?: boolean } = {},
+  {
+    hasBoard = false,
+    hasReason = false,
+    asOfDate = null,
+  }: {
+    hasBoard?: boolean
+    hasReason?: boolean
+    asOfDate?: string | null
+  } = {},
 ): Column[] {
   const columns: Column[] = [
     {
@@ -107,12 +125,16 @@ function buildColumns(
       // `stock_concept` 里每只票恰好一个板块，标签和那一列是同一个词，
       // 摆两遍只是重复（撤掉时的实测见设计文档 8.36.1）。
       render: (s) => (
-        <Link
-          to={`/stock/${encodeURIComponent(s.code)}`}
-          className="text-fg transition-colors hover:text-accent"
-        >
-          {s.name ?? '—'}
-        </Link>
+        <span className="inline-flex items-baseline">
+          <Link
+            to={`/stock/${encodeURIComponent(s.code)}`}
+            className="text-fg transition-colors hover:text-accent"
+          >
+            {s.name ?? '—'}
+          </Link>
+          <QuickResearch code={s.code} asOfDate={asOfDate} />
+          <QuickResearch code={s.code} asOfDate={asOfDate} tab="evidence" label="据" />
+        </span>
       ),
       sortValue: (s) => s.name,
     },
@@ -174,6 +196,7 @@ function buildColumns(
                 {s.reason ?? '—'}
               </span>
             ),
+            exportValue: (s: LimitStock) => s.reason,
           },
         ]
       : []),
@@ -217,6 +240,8 @@ function buildColumns(
             : '—'}
         </span>
       ),
+      exportValue: (s) =>
+        s.board_count != null ? `${fmtInt(s.board_days)}天${fmtInt(s.board_count)}板` : '',
       sortValue: (s) => s.board_count,
     })
   }
@@ -235,12 +260,14 @@ function buildColumns(
       key: 'continuous',
       label: '连续跌停',
       render: (s) => <span className="num text-down">{fmtInt(s.consecutive)}</span>,
+      exportValue: (s) => s.consecutive,
       sortValue: (s) => s.consecutive,
     })
     columns.push({
       key: 'last_seal',
       label: '末封',
       render: (s) => <span className="num text-fg-muted">{fmtSealTime(s.last_seal_time)}</span>,
+      exportValue: (s) => fmtSealTime(s.last_seal_time),
       // 封板时间是**零填充的紧凑串** `093101`（不是 `09:31:00`）。定长，按字符串排即等价于按时间排
       sortValue: (s) => s.last_seal_time,
     })
@@ -249,6 +276,7 @@ function buildColumns(
       key: 'first_seal',
       label: '首封',
       render: (s) => <span className="num text-fg-muted">{fmtSealTime(s.first_seal_time)}</span>,
+      exportValue: (s) => fmtSealTime(s.first_seal_time),
       sortValue: (s) => s.first_seal_time,
     })
     /* 「最后封板」：涨停当天的**最后一次封板时间**。炸过板又回封的票，它与「首封」
@@ -261,6 +289,7 @@ function buildColumns(
         render: (s) => (
           <span className="num text-fg-muted">{fmtSealTime(s.last_seal_time)}</span>
         ),
+        exportValue: (s) => fmtSealTime(s.last_seal_time),
         sortValue: (s) => s.last_seal_time,
       })
     }
@@ -330,13 +359,22 @@ export default function LimitTable({
   header,
   emptyText = '当日无数据',
   animate = true,
+  asOfDate = null,
 }: LimitTableProps) {
   const columns = buildColumns(type, {
     hasBoard: stocks.some((stock) => stock.board),
     hasReason: stocks.some((stock) => stock.reason),
+    asOfDate,
   })
   // 首屏不排（key 为 null），保持后端顺序：涨停池的默认顺序本身有意义
   const [sort, shown] = useSort(stocks, buildSpecs(columns), { key: null })
+
+  // 「复制整表」的列口径：默认用排序值（原始数字），展示文案不同的列已在
+  // buildColumns 里单独给了 exportValue
+  const copyColumns: TableColumn<LimitStock>[] = columns.map((column) => ({
+    label: column.label,
+    value: column.exportValue ?? column.sortValue ?? (() => ''),
+  }))
 
   return (
     <Panel
@@ -345,7 +383,10 @@ export default function LimitTable({
         <span className="num">
           {loading ? '加载中…' : `${stocks.length} 只`}
           {!loading && stocks.length > 0 && (
-            <span className="ml-2 text-fg-dim">点名称看日 K · 点列头排序</span>
+            <>
+              <span className="ml-2 text-fg-dim">点名称看日 K · 点列头排序</span>
+              <TableCopyActions rows={shown} columns={copyColumns} className="ml-3" />
+            </>
           )}
         </span>
       }

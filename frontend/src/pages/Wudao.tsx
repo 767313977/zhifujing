@@ -9,10 +9,12 @@ import Panel from '../components/Panel'
 import { RiskBanner } from '../components/RiskGuard'
 import SortTh from '../components/SortTh'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtNum, fmtPct, toneOf } from '../lib/format'
 import { rememberStockList } from '../lib/stockNav'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /**
  * 悟道之路（移植自 zhaohuibin7/yangban-desk 的选股逻辑）。
@@ -329,6 +331,22 @@ function PoolPanel({
   const [sort, sortedPick] = useSort(pick, sortSpecs, { key: null })
   const shown = useMemo(() => sortedPick.slice(0, RENDER_LIMIT), [sortedPick])
   const hidden = pick.length - shown.length
+  /** 「复制整表」的列口径：基础列 + 本池自己的关键位列，不含末尾的操作列 */
+  const copyColumns = useMemo<TableColumn<PoolRow>[]>(() => {
+    const columns: TableColumn<PoolRow>[] = [
+      { label: '代码', value: (item) => item.row.code },
+      { label: '名称', value: (item) => item.row.name },
+      { label: '板块', value: (item) => item.row.sectors.join('、') },
+      { label: '行业', value: (item) => item.row.industry },
+      { label: '收盘', value: (item) => item.row.close },
+      { label: '涨跌幅', value: (item) => item.row.pct_chg },
+      { label: '分数', value: (item) => item.hit?.score ?? item.row.score },
+    ]
+    for (const [field, label] of pool.levels) {
+      columns.push({ label, value: (item) => item.hit?.key_levels?.[field] ?? null })
+    }
+    return columns
+  }, [pool])
   /** 「加入明日计划」的提示（本池独立，不弹窗） */
   const [planNotice, setPlanNotice] = useState<string | null>(null)
   /** 风险角标：本池一次性批量查（只读缓存） */
@@ -359,6 +377,14 @@ function PoolPanel({
         <span className="num">
           {loading ? '加载中…' : error ? '—' : `${(count ?? rows.length)} 只`}
           <span className="ml-2 text-fg-dim">按分数降序</span>
+          {!loading && !error && sortedPick.length > 0 && (
+            <TableCopyActions
+              rows={sortedPick}
+              columns={copyColumns}
+              getCode={(item) => item.row.code}
+              className="ml-3"
+            />
+          )}
         </span>
       }
       delay={60}

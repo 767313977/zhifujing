@@ -4,8 +4,37 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <title>致富经</title>
+    <!--
+      主题要在样式与 React 之前定下来（2026-12-06 加深色开关），否则深色用户会先看到
+      一帧浅色底。取值顺序：本地记忆 → 系统偏好。
+      这里写死的两个底色是 index.css 里 ink-950 的副本，只为「CSS 还没到时」铺底。
+    -->
+    <script>
+      ;(function () {
+        try {
+          var saved = localStorage.getItem('fupan-theme')
+          var theme =
+            saved === 'dark' || saved === 'light'
+              ? saved
+              : window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+          document.documentElement.dataset.theme = theme
+        } catch (error) {
+          document.documentElement.dataset.theme = 'light'
+        }
+      })()
+    </script>
+    <style>
+      html {
+        background: #f1f3f6;
+      }
+      html[data-theme='dark'] {
+        background: #10161a;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

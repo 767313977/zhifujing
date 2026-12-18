@@ -7,6 +7,7 @@ import LoadState from './LoadState'
 import Panel from './Panel'
 import { AXIS_LABEL, CHART, TOOLTIP } from '../lib/chart'
 import { fmtNum, toneOf } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 全 A 涨跌分布：各涨跌幅区间的家数 + 平均/中位数。
@@ -18,8 +19,12 @@ import { fmtNum, toneOf } from '../lib/format'
  * 自己取数（不占父页面）是为了让它可以被放到任何页面；失败只影响本块。
  */
 export default function AdvanceDeclinePanel({ delay = 0 }: { delay?: number }) {
+  const chartTheme = useChartThemeVersion()
   const [data, setData] = useState<AdvanceDecline | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // 404 空态时 error 被置为 null、data 仍为 null：只看 error 会让 loading 永远为真，
+  // 「暂无数据」永远不出现（S6.5 浏览器验收在空库上发现）。这里显式记录「请求已结束」。
+  const [settled, setSettled] = useState(false)
 
   useEffect(() => {
     let stale = false
@@ -35,12 +40,16 @@ export default function AdvanceDeclinePanel({ delay = 0 }: { delay?: number }) {
         // 自相矛盾、还误导成接口挂了。全站约定见 client.ts 的 isNoDataError。
         if (!stale) setError(isNoDataError(err) ? null : err.message)
       })
+      .finally(() => {
+        if (!stale) setSettled(true)
+      })
     return () => {
       stale = true
     }
   }, [])
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data) return {}
     const buckets = data.buckets
     const total = data.total || 1
@@ -100,12 +109,12 @@ export default function AdvanceDeclinePanel({ delay = 0 }: { delay?: number }) {
         },
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data) {
     return (
       <Panel title="全 A 涨跌分布" meta={<span>各涨跌幅区间家数</span>} delay={delay}>
-        <LoadState loading={error === null} error={error} emptyText="暂无数据" />
+        <LoadState loading={!settled} error={error} emptyText="暂无数据" />
       </Panel>
     )
   }

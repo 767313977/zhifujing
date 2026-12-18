@@ -16,6 +16,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * NH-NL 新高新低扩散面板：指数新高有没有「广度」支撑。
@@ -93,9 +94,11 @@ export default function NhNlPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? null
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0) return {}
     const benchmark = data.benchmark
     const shortDates = data.dates.map(fmtShortDate)
@@ -219,7 +222,7 @@ export default function NhNlPanel({
           : []),
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || !latest) {
     return (

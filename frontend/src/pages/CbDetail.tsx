@@ -12,6 +12,7 @@ import StockLink from '../components/StockLink'
 import { AXIS_LABEL, AXIS_LINE, CHART, GRID, SPLIT_LINE, TOOLTIP } from '../lib/chart'
 import { fmtAmount, fmtNum, fmtPct, fmtShortDate, toneOf } from '../lib/format'
 import { useWatchlist } from '../lib/watchlistContext'
+import { useChartThemeVersion } from '../components/ChartFrame'
 
 /**
  * 单券详情（可转债-3 §3.1 的前端部分）。
@@ -26,6 +27,7 @@ import { useWatchlist } from '../lib/watchlistContext'
  *   不是 30；窗口不完整时写「≥n」。
  */
 export default function CbDetailPage() {
+  const chartTheme = useChartThemeVersion()
   const { code = '' } = useParams<{ code: string }>()
   const [data, setData] = useState<CbDetailData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -75,8 +77,8 @@ export default function CbDetailPage() {
   }
 
   const option = useMemo(
-    () => (data && data.series.length > 1 ? buildOption(data.series) : null),
-    [data],
+    () => (void chartTheme, data && data.series.length > 1 ? buildOption(data.series) : null),
+    [data, chartTheme],
   )
 
   const toolbar = (

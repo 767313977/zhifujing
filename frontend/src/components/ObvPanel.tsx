@@ -16,6 +16,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtAmount, fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 量能潮 OBV 面板：量能趋势与指数点位是否背离。
@@ -77,9 +78,11 @@ export default function ObvPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? null
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0) return {}
     const shortDates = data.dates.map(fmtShortDate)
     return {
@@ -214,7 +217,7 @@ export default function ObvPanel({
         },
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || !latest) {
     return (

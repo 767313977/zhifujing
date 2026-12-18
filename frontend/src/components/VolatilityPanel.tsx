@@ -16,6 +16,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 中国波指（QVIX）面板：期权市场给出的**隐含波动率**，A 股市场定价出来的「恐慌指数」。
@@ -89,9 +90,11 @@ export default function VolatilityPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? []
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0 || data.series.length === 0) return {}
     const benchmark = data.benchmark
     const shortDates = data.dates.map(fmtShortDate)
@@ -208,7 +211,7 @@ export default function VolatilityPanel({
           : []),
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || latest.length === 0) {
     return (

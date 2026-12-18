@@ -16,6 +16,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 北向活跃度面板：外资参与 A 股的程度。
@@ -88,9 +89,11 @@ export default function NorthboundPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? null
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0) return {}
     const benchmark = data.benchmark
     const shortDates = data.dates.map(fmtShortDate)
@@ -202,7 +205,7 @@ export default function NorthboundPanel({
           : []),
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || !latest) {
     return (

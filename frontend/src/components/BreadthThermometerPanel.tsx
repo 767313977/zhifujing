@@ -16,6 +16,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtNum, fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 市场宽度温度计面板：指数上涨有没有「广度」支撑。
@@ -85,9 +86,11 @@ export default function BreadthThermometerPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? null
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0) return {}
     const shortDates = data.dates.map(fmtShortDate)
     // 60 日新高 − 新低差值柱：任一侧为 null（历史不足）时整根为 null，图上留空
@@ -235,7 +238,7 @@ export default function BreadthThermometerPanel({
         },
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || !latest) {
     return (

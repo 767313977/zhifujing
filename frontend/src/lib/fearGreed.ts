@@ -12,19 +12,29 @@
 import type { FearGreedBand } from '../api/types'
 import { CHART } from './chart'
 
-/** 五档配色：绿→灰→红，与全站「红涨绿跌」一致（恐慌=绿、贪婪=红）。 */
-const BAND_COLOR: Record<string, string> = {
-  // 极端两档用同色相再深一档（与 K 线里涨停/跌停标记同一套取色理由）：
-  // 压在中间档上仍一眼看出是「更重的那一端」，又不引入第三种语义
-  extreme_fear: CHART.limitDown,
-  fear: CHART.down,
-  neutral: CHART.fgDim,
-  greed: CHART.up,
-  extreme_greed: CHART.limitUp,
-}
-
+/**
+ * 五档配色：绿→灰→红，与全站「红涨绿跌」一致（恐慌=绿、贪婪=红）。
+ *
+ * 用 switch 而不是模块级的 Record：图表色现在是按主题动态取的（见 `chart.ts`），
+ * Record 会在模块加载时把浅色那一份钉死。
+ */
 export function bandColor(key: string): string {
-  return BAND_COLOR[key] ?? CHART.fgDim
+  switch (key) {
+    // 极端两档用同色相再深一档（与 K 线里涨停/跌停标记同一套取色理由）：
+    // 压在中间档上仍一眼看出是「更重的那一端」，又不引入第三种语义
+    case 'extreme_fear':
+      return CHART.limitDown
+    case 'fear':
+      return CHART.down
+    case 'neutral':
+      return CHART.fgDim
+    case 'greed':
+      return CHART.up
+    case 'extreme_greed':
+      return CHART.limitUp
+    default:
+      return CHART.fgDim
+  }
 }
 
 /** 分数落在哪一档。返回该档（含后端给的中文名），分数为 null 时返回 null。 */

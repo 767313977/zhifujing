@@ -13,9 +13,11 @@ import Panel from '../components/Panel'
 import { RiskBanner } from '../components/RiskGuard'
 import SortTh from '../components/SortTh'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtNum, fmtPct, todayLocal, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 interface FormState {
   code: string
@@ -117,6 +119,39 @@ const PLAN_SORTS: SortSpecs<TradePlanRow> = {
   next_3d_pct: { value: (row) => row.next_3d_pct },
   next_5d_pct: { value: (row) => row.next_5d_pct },
   note: { value: (row) => row.note, first: 'asc' },
+}
+
+const SUGGEST_COPY_COLUMNS: TableColumn<TradePlanSuggestion>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '来源', value: (row) => (row.in_watchlist ? '自选股' : '形态命中') },
+  { label: '形态 / 理由', value: (row) => row.pattern_name },
+  { label: '板块', value: (row) => (row.sectors.length ? row.sectors.join(' / ') : null) },
+  { label: '行业', value: (row) => row.industry },
+  { label: '建议买点', value: (row) => row.buy_price },
+  { label: '建议放弃位', value: (row) => row.stop_price },
+]
+
+const PLAN_COPY_COLUMNS: TableColumn<TradePlanRow>[] = [
+  { label: '计划日', value: (row) => row.plan_date },
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '计划状态', value: (row) => row.plan_status_label },
+  { label: '买点区间', value: (row) => buyRange(row) },
+  { label: '放弃位', value: (row) => row.stop_price },
+  { label: '目标', value: (row) => row.target_price },
+  { label: '结果', value: (row) => row.status },
+  { label: '实际对照', value: (row) => row.actual_price },
+  { label: '当日收盘', value: (row) => row.day_close_pct },
+  { label: '次日', value: (row) => row.next_1d_pct },
+  { label: '3 日', value: (row) => row.next_3d_pct },
+  { label: '5 日', value: (row) => row.next_5d_pct },
+  { label: '备注', value: (row) => row.note },
+]
+
+/** 买点区间：没填上限时就是单值。 */
+function buyRange(row: TradePlanRow): string | number {
+  return row.buy_high == null ? row.buy_price : `${row.buy_price} ~ ${row.buy_high}`
 }
 
 /** 计划状态的颜色：触发最显眼，破位 / 同日破位压暗或标红。 */
@@ -687,7 +722,14 @@ export default function PlansPage() {
 
         <Panel
           title="候选：自选股 + 当日形态命中"
-          meta={<span className="num">点「带入」自动填代码与 key_levels 的买点 / 支撑</span>}
+          meta={
+            <span className="num">
+              点「带入」自动填代码与 key_levels 的买点 / 支撑
+              {!suggestError && suggestRows.length > 0 && (
+                <TableCopyActions rows={suggestRows} columns={SUGGEST_COPY_COLUMNS} className="ml-3" />
+              )}
+            </span>
+          }
           delay={70}
         >
           {suggestError ? (
@@ -786,6 +828,9 @@ export default function PlansPage() {
           meta={
             <span className="num">
               {loading ? '加载中…' : plansError ? '—' : `${rows.length} 条`}
+              {!loading && !plansError && planRows.length > 0 && (
+                <TableCopyActions rows={planRows} columns={PLAN_COPY_COLUMNS} className="ml-3" />
+              )}
             </span>
           }
           delay={100}

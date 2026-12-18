@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { api, isNoDataError } from '../api/client'
 import type {
   AuctionBoardItem,
@@ -9,13 +10,16 @@ import type {
   AuctionSort,
 } from '../api/types'
 import Layout from '../components/Layout'
+import AuctionAnomaly from '../components/AuctionAnomaly'
 import LoadState from '../components/LoadState'
 import Panel from '../components/Panel'
 import SortTh from '../components/SortTh'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtAmount, fmtInt, fmtNum, fmtPct, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /**
  * 筛选快捷档位 —— 全是「下限」，点一下生效、再点一下取消（对应参考图顶部那排按钮）。
@@ -328,6 +332,37 @@ function buildColumns(): Column[] {
 const COLUMNS = buildColumns()
 const NARROW = (column: Column) => (column.narrowHidden ? 'max-xl:hidden' : '')
 
+/** 昨日状态的文案：N 板 / 炸板 / 无。与「昨日」列渲染口径一致。 */
+function prevLabel(row: AuctionRow): string | null {
+  if (row.consecutive) return `${row.consecutive}板`
+  return row.prev_broken ? '炸板' : null
+}
+
+/** 「复制整表」的列，顺序与 `buildColumns()` 的表头一一对应；纯取原始值。 */
+const COPY_COLUMNS: TableColumn<AuctionRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '竞价涨幅', value: (row) => row.pct_chg },
+  { label: '排名', value: (row) => row.rank },
+  { label: '板块内排名', value: (row) => row.industry_rank },
+  { label: '开盘后涨幅', value: (row) => row.post_open_pct },
+  { label: '竞价金额', value: (row) => row.amount },
+  { label: '竞价额占比', value: (row) => row.amount_ratio },
+  { label: '开盘量比', value: (row) => row.volume_ratio },
+  { label: '竞价量比', value: (row) => row.auction_ratio },
+  { label: '竞价换手', value: (row) => row.turnover },
+  { label: '真实换手', value: (row) => row.free_turnover },
+  { label: '封成比', value: (row) => row.seal_ratio },
+  { label: '波动率', value: (row) => row.amplitude },
+  { label: '撤单率', value: (row) => row.cancel_rate },
+  { label: '委差', value: (row) => row.committee_diff },
+  { label: '昨日', value: (row) => prevLabel(row) },
+  { label: '竞价价', value: (row) => row.price },
+  { label: '昨收', value: (row) => row.pre_close },
+  { label: '流通市值', value: (row) => row.float_mv },
+  { label: '自由流通盘', value: (row) => row.free_float_ratio },
+]
+
 /** 排序键 → 首次点击方向（只收录显式声明了 `first` 的列）。 */
 const SORT_FIRST: Record<string, 'asc' | 'desc'> = {}
 for (const column of COLUMNS) {
@@ -372,6 +407,7 @@ function Chip({
 }
 
 export default function AuctionPage() {
+  const [view, setView] = useState<'intensity' | 'anomaly'>('intensity')
   const [date, setDate] = useState<string | null>(null)
   const [dates, setDates] = useState<string[]>([])
   const [data, setData] = useState<AuctionList | null>(null)
@@ -494,14 +530,42 @@ export default function AuctionPage() {
 
   const toolbar = (
     <>
+      <div className="flex items-center gap-1">
+        {(
+          [
+            ['intensity', '竞价强度'],
+            ['anomaly', '竞价异动'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={view === key}
+            onClick={() => setView(key)}
+            className={[
+              'border px-2 py-[3px] text-[13px] transition-colors',
+              view === key
+                ? 'border-accent/50 text-accent'
+                : 'border-line text-fg-muted hover:text-fg',
+            ].join(' ')}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <Link to="/data-quality" className="text-[12px] text-accent-ink">
+        查看数据质量
+      </Link>
       <span className="num hidden text-[13px] text-fg-dim lg:inline">
         {/* 带上**实际数据日**（2026-10-28 体检）：「最新」时下拉只写「最新」，
             而库里的最新一天不一定是今天 —— 不写出来就会把昨天 9:25 的竞价当成今天的 */}
-        {loading
-          ? '加载中…'
-          : data
-            ? `${data.trade_date} · ${data.total} 只有竞价数据`
-            : '—'}
+        {view === 'anomaly'
+          ? '0926 竞价终值 / 0931 开盘承接'
+          : loading
+            ? '加载中…'
+            : data
+              ? `${data.trade_date} · ${data.total} 只有竞价数据`
+              : '—'}
       </span>
       <select
         value={date ?? ''}
@@ -520,6 +584,9 @@ export default function AuctionPage() {
 
   return (
     <Layout toolbar={toolbar}>
+      {view === 'anomaly' ? (
+        <AuctionAnomaly date={date} />
+      ) : (
       <div className="space-y-4">
         {/* 市场级情绪带：盘前先回答「今天该不该出手」，再逐个看票。
             口径是**全市场**，不受下方筛选影响。
@@ -671,6 +738,9 @@ export default function AuctionPage() {
                   加筛选后会被读成「命中 Y 只、只展示 X 只」（2026-10-23 前端审计 P3） */}
               {data ? `显示 ${data.shown} / 当日 ${data.total} 只` : '—'}
               <span className="ml-2 text-fg-dim">点列头排序 · 点名称看日 K</span>
+              {!loading && !error && data && data.rows.length > 0 && (
+                <TableCopyActions rows={data.rows} columns={COPY_COLUMNS} className="ml-3" />
+              )}
             </span>
           }
           delay={80}
@@ -818,6 +888,7 @@ export default function AuctionPage() {
           承接强度属外部工具专有指标，取不到就不编。
         </p>
       </div>
+      )}
     </Layout>
   )
 }

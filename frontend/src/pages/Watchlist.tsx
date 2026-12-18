@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { WatchlistRow } from '../api/types'
 import Alert from '../components/Alert'
 import RiskMark from '../components/RiskBadges'
@@ -9,11 +9,13 @@ import Layout from '../components/Layout'
 import Panel from '../components/Panel'
 import { RiskBanner } from '../components/RiskGuard'
 import SortTh from '../components/SortTh'
+import TableCopyActions from '../components/TableCopyActions'
 import { hasStockPage, isBondCode, isEtfCode } from '../lib/bondCode'
 import { fmtNum, fmtPct, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
 import { rememberStockList } from '../lib/stockNav'
+import type { TableColumn } from '../lib/tableClipboard'
 
 const WATCH_SORTS: SortSpecs<WatchlistRow> = {
   code: { value: (row) => row.code, first: 'asc' },
@@ -23,6 +25,15 @@ const WATCH_SORTS: SortSpecs<WatchlistRow> = {
   close: { value: (row) => row.close },
   pct_chg: { value: (row) => row.pct_chg },
 }
+
+const WATCH_COPY_COLUMNS: TableColumn<WatchlistRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '最新日期', value: (row) => row.latest_date },
+  { label: '收盘价', value: (row) => row.close },
+  { label: '涨跌幅', value: (row) => row.pct_chg },
+  { label: '备注', value: (row) => row.note },
+]
 
 export default function WatchlistPage() {
   const [rows, setRows] = useState<WatchlistRow[]>([])
@@ -116,8 +127,14 @@ export default function WatchlistPage() {
       setNotice(`同步完成，写入 ${result.rows} 行日线`)
       await reload()
     } catch (err) {
-      setError((err as Error).message)
-      setNotice(null)
+      // S6.12：手动同步已停用（409）不是故障，用提示条说明即可
+      if (err instanceof ApiError && (err.status === 409 || err.status === 503)) {
+        setNotice(err.message)
+        setError(null)
+      } else {
+        setError((err as Error).message)
+        setNotice(null)
+      }
     } finally {
       setSyncing(false)
     }
@@ -190,6 +207,9 @@ export default function WatchlistPage() {
               {rowsError ? '—' : `${rows.length} 只`}
               {!rowsError && missing > 0 && (
                 <span className="ml-3 text-accent">{missing} 只尚无行情，需同步</span>
+              )}
+              {!rowsError && shown.length > 0 && (
+                <TableCopyActions rows={shown} columns={WATCH_COPY_COLUMNS} className="ml-3" />
               )}
             </span>
           }

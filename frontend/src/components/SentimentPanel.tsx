@@ -203,11 +203,22 @@ function Metric({
 }
 
 /** 细色条：把比率编码进长度，比再写一个百分数更快扫到。 */
-function Meter({ ratio, from, to }: { ratio: number; from: string; to: string }) {
+function Meter({
+  ratio,
+  from,
+  to,
+  kind,
+}: {
+  ratio: number
+  from: string
+  to: string
+  kind: 'seal' | 'broken' | 'breadth'
+}) {
   return (
-    <div className="flex h-[3px] w-full overflow-hidden bg-ink-700">
+    <div className="flex h-[3px] w-full overflow-hidden bg-ink-700" data-meter={kind}>
       <div
         className="wipe h-full"
+        data-meter-fill={kind}
         style={{ width: `${ratio * 100}%`, backgroundColor: from }}
       />
       <div className="h-full flex-1" style={{ backgroundColor: to }} />
@@ -233,6 +244,10 @@ export default function SentimentPanel({
 }: SentimentPanelProps) {
   const limitTotal = (s.limit_up_count ?? 0) + (s.broken_count ?? 0)
   const sealRatio = limitTotal > 0 ? (s.limit_up_count ?? 0) / limitTotal : 0
+  // A04：比率与所依赖计数都可用且分母非零时才展示对应比例条；缺失不推算、不补数。
+  const countsKnown = s.limit_up_count != null && s.broken_count != null
+  const sealMeterVisible = countsKnown && limitTotal > 0 && s.seal_rate != null
+  const brokenMeterVisible = countsKnown && limitTotal > 0 && s.broken_rate != null
   // 涨跌超 5% 与涨跌家数一样只有当日值：历史日期留空，如实说明而不是填 0
   const hasFive = s.up5_count != null || s.down5_count != null
 
@@ -272,18 +287,30 @@ export default function SentimentPanel({
           label="封板率"
           value={fmtNum(s.seal_rate, 2, '%')}
           tone="text-up"
-          sub={<Meter ratio={sealRatio} from="var(--color-up)" to="var(--color-ink-700)" />}
+          sub={
+            sealMeterVisible ? (
+              <Meter
+                kind="seal"
+                ratio={sealRatio}
+                from="var(--color-up)"
+                to="var(--color-ink-700)"
+              />
+            ) : null
+          }
         />
         <Metric
           label="炸板率"
           value={fmtNum(s.broken_rate, 2, '%')}
           tone="text-fg-muted"
           sub={
-            <Meter
-              ratio={1 - sealRatio}
-              from="var(--color-fg-dim)"
-              to="var(--color-ink-700)"
-            />
+            brokenMeterVisible ? (
+              <Meter
+                kind="broken"
+                ratio={1 - sealRatio}
+                from="var(--color-fg-dim)"
+                to="var(--color-ink-700)"
+              />
+            ) : null
           }
         />
         <Metric
@@ -316,6 +343,7 @@ export default function SentimentPanel({
             s.up_count != null && s.down_count != null ? (
               <div className="space-y-1.5">
                 <Meter
+                  kind="breadth"
                   ratio={breadthRatio(s.up_count, s.down_count)}
                   from="var(--color-up)"
                   to="var(--color-down)"

@@ -47,7 +47,7 @@ CHECKS = [
     (
         "DDE 接口的默认值",
         "frontend/src/api/client.ts",
-        r"stockDde:\s*\(code: string,\s*days\s*=\s*(\d+)\)",
+        r"stockDde:\s*\(code: string,\s*days\s*=\s*(\d+)(?:,\s*live\s*=\s*(true|false))?\)",
         "/api/stock/{code}/dde",
         "get",
         "days",
@@ -191,11 +191,73 @@ def _bounds(schema: dict, path: str, method: str, param: str) -> tuple[int | Non
     raise SystemExit(f"接口 {method.upper()} {path} 上没有参数 {param}（OpenAPI 结构变了？）")
 
 
+DDE_CHECK_LABEL = "DDE 接口的默认值"
+
+
+def _optional_default(schema: dict, path: str, method: str, param: str):
+    """取可选查询参数的 schema 默认值；老基线 OpenAPI 没有该参数时返回 None。"""
+    operation = schema["paths"][path][method]
+    for item in operation.get("parameters", []):
+        if item.get("name") == param:
+            return item.get("schema", {}).get("default")
+    return None
+
+
+def validate_dde_signature(
+    text: str,
+    low: int | None,
+    high: int | None,
+    live_default: bool | None = None,
+) -> tuple[bool, str, int | None]:
+    """校验 stockDde 签名：days 为整数字面量且在区间内；可选 live 仅接受布尔字面量。
+
+    旧签名 `(code: string, days = N)` 继续通过。新增可选 `live = true|false` 时：
+    - 后端 OpenAPI 暴露 live 参数：字面量必须等于后端默认值（缺省等价于默认请求）；
+    - 基线后端未暴露 live 参数：仅允许缺省或 `live = true`（此时请求 URL 与旧契约
+      完全一致，不追加任何 query）；`live = false` 会追加旧后端不支持的参数，判失败。
+    不接受表达式、额外尾参或非整数字面量。
+    """
+    pattern = next(item[2] for item in CHECKS if item[0] == DDE_CHECK_LABEL)
+    found = re.search(pattern, text)
+    if not found:
+        return False, "no_match", None
+    value = int(found.group(1))
+    if low is not None and value < low:
+        return False, f"below_min:{value}<{low}", value
+    if high is not None and value > high:
+        return False, f"above_max:{value}>{high}", value
+    live_raw = found.group(2)
+    if live_raw is not None:
+        if live_default is None:
+            if live_raw != "true":
+                return False, "live_unsupported_on_backend:false", value
+        elif live_raw != str(bool(live_default)).lower():
+            return False, f"live_default_mismatch:{live_raw}!={live_default}", value
+    return True, f"ok:{value}", value
+
+
 def main() -> int:
     schema = app.openapi()
     failed = 0
     for label, rel, pattern, path, method, param in CHECKS:
         text = (ROOT / rel).read_text(encoding="utf-8")
+        if label == DDE_CHECK_LABEL:
+            low, high = _bounds(schema, path, method, param)
+            live_default = _optional_default(schema, path, method, "live")
+            ok, detail, value = validate_dde_signature(text, low, high, live_default)
+            if ok:
+                live_note = ""
+                if "live = " in text:
+                    live_note = (
+                        f"；live 默认={live_default}"
+                        if live_default is not None
+                        else "；基线后端无 live 参数，默认 live=true 请求契约不变"
+                    )
+                print(f"[通过] {label}：{value} 落在 [{low}, {high}]{live_note}")
+            else:
+                print(f"[失败] {label}：{rel} 签名校验失败（{detail}）")
+                failed += 1
+            continue
         found = re.search(pattern, text)
         if not found:
             print(f"[失败] {label}：{rel} 里没匹配到常量（正则得跟着前端改）")

@@ -742,6 +742,161 @@ export interface AuctionBoards {
   items: AuctionBoardItem[]
 }
 
+/** 竞价异动的分类。 */
+export type AuctionAnomalyGroupKey =
+  | 'all'
+  | 'prev_limit'
+  | 'prev_broken'
+  | 'prev_failed_relay'
+
+export type AuctionAnomalySort =
+  | 'auction_amount'
+  | 'auction_pct'
+  | 'post_open_change'
+
+/**
+ * 竞价异动的一只票（`/api/auction/anomaly`）。金额单位一律**元**。
+ *
+ * `pct_change_after_auction` 是**百分点**：`post_open_pct - auction_pct`，
+ * 不是成交额变化，也不是价格变化率。
+ */
+export interface AuctionAnomalyRow {
+  trade_date: string
+  prev_trade_date: string | null
+  code: string
+  name: string | null
+  industry: string | null
+  concept: string | null
+  concept_source: string | null
+  /** 题材快照日期（只使用观察日之前的快照） */
+  concept_as_of: string | null
+  /** limit_up / broken / failed_relay / null */
+  prev_limit_status: string | null
+  prev_board_height: number | null
+  /** 0926 竞价终值 */
+  auction_price: number | null
+  auction_pct: number | null
+  /** 0926 帧的累计成交额（元） */
+  auction_amount: number | null
+  /** 昨日全天成交额（元） */
+  yesterday_amount: number | null
+  /** 竞价金额 ÷ 昨日全天成交额（%） */
+  auction_amount_ratio: number | null
+  post_open_price: number | null
+  post_open_pct: number | null
+  /** 9:25→9:31 涨幅变化（百分点） */
+  pct_change_after_auction: number | null
+  auction_frame: string | null
+  post_open_frame: string | null
+  /** 竞价终值质量：VALID / NO_QUOTE / FRAME_MISSING / STALE_QUOTE / SOURCE_TIME_UNKNOWN / INCOMPLETE */
+  auction_quality_status: string
+  /** 开盘承接质量：VALID / PENDING / NO_QUOTE / FRAME_MISSING / SOURCE_TIME_UNKNOWN / INCOMPLETE */
+  post_open_quality_status: string
+  /** 完整观测质量：只有竞价与承接都 VALID 才是 VALID；承接未到为 PENDING */
+  data_quality_status: string
+  quality_reasons: string[]
+}
+
+export interface AuctionAnomalyGroup {
+  group: AuctionAnomalyGroupKey
+  label: string
+  total: number
+  /** 兼容旧字段：等于 fully_valid_count */
+  valid: number
+  auction_valid_count: number
+  post_open_valid_count: number
+  fully_valid_count: number
+  quality_status: string
+  quality_reasons: string[]
+}
+
+export interface AuctionAnomalyFrame {
+  scheduled_frame: string | null
+  frame_kind: string | null
+  late: boolean
+  actual_started_at: string | null
+  source_quote_time: string | null
+  source_quote_time_min: string | null
+  raw_source_quote_time_min: string | null
+  raw_source_quote_time_max: string | null
+  requested_codes: number
+  returned_codes: number
+  valid_codes: number
+  dropped_old_quote: number
+  dropped_stale_quote: number
+  dropped_newer_quote: number
+  dropped_unknown_quote: number
+  source_time_unknown: number
+  source_time_unknown_count: number
+  source_time_unknown_codes_truncated: boolean
+  dropped_old_codes_truncated: boolean
+  dropped_stale_codes_truncated: boolean
+  dropped_newer_codes_truncated: boolean
+  dropped_unknown_codes_truncated: boolean
+  failed_batches: number
+  total_batches: number
+  written_codes: number
+  already_covered_codes: number
+  ignored_not_newer_codes: number
+  fetch_requested_codes: number
+  eligible_existing_codes: number
+  raw_returned_codes: number
+  missing_quote_codes: number
+  filtered_out_codes: number
+  coverage_ratio: number | null
+  coverage_status: string | null
+  quote_times_count: number
+  noop: boolean
+  status: string | null
+  reason: string | null
+  elapsed_ms: number
+  /** 最近一次尝试（可能是失败/跳过）的诊断信息，与有效数据来源分开 */
+  last_attempt_status?: string | null
+  last_attempt_reason?: string | null
+  last_attempt_started_at?: string | null
+  last_attempt_failed?: boolean
+  /** 本次质量结论采用的有效数据日志状态（ok / partial / null） */
+  last_effective_status?: string | null
+}
+
+export interface AuctionAnomalyQuality {
+  /** NOT_COLLECTED / SOURCE_UNAVAILABLE / INCOMPLETE / VALID */
+  status: string
+  reasons: string[]
+  /** 诊断提示：不降级日期质量 */
+  warnings?: string[]
+  frames: AuctionAnomalyFrame[]
+  auction_count: number
+  result_count: number
+  post_open_count: number
+  auction_coverage_ratio: number | null
+  auction_coverage_status: string | null
+  post_open_coverage_ratio: number | null
+  post_open_coverage_status: string | null
+}
+
+export interface AuctionAnomaly {
+  trade_date: string
+  prev_trade_date: string | null
+  group: AuctionAnomalyGroupKey
+  sort: AuctionAnomalySort
+  order: 'asc' | 'desc'
+  limit: number
+  total: number
+  shown: number
+  rows: AuctionAnomalyRow[]
+  groups: AuctionAnomalyGroup[]
+  quality: AuctionAnomalyQuality
+}
+
+export interface AuctionAnomalyQuery {
+  date?: string | null
+  group?: AuctionAnomalyGroupKey
+  sort?: AuctionAnomalySort
+  order?: 'asc' | 'desc'
+  limit?: number
+}
+
 export type AuctionSort =
   | 'amount'
   | 'pct'
@@ -802,6 +957,84 @@ export interface PromotionSeries {
   overall_counts: number[]
   overall_promoted: number[]
   overall_rates: (number | null)[]
+}
+
+// ---------------------------------------------------------------- 涨停晋级漏斗
+
+export type PromotionFunnelStatus = 'PROMOTED' | 'BROKEN' | 'FAILED' | 'UNVERIFIABLE'
+
+export type PromotionFunnelQualityStatus =
+  | 'VERIFIED'
+  | 'PARTIAL'
+  | 'UNVERIFIED'
+  | 'NOT_COLLECTED'
+
+/** 漏斗逐券。不可验证时除 code / 原因外允许为 null，展示为「—」。 */
+export interface PromotionFunnelStock {
+  code: string
+  name: string | null
+  previous_level: number
+  today_consecutive: number | null
+  status: PromotionFunnelStatus
+  reason_code: string | null
+  reason_text: string | null
+  /** up / broken / up+broken / null */
+  today_pool_type: string | null
+  pct_chg: number | null
+  close: number | null
+  /** 开盘啦精选板块；炸板股没有该来源，null 表示确实没有，不拿行业顶上 */
+  board: string | null
+  industry: string | null
+  first_seal_time: string | null
+  open_times: number | null
+  seal_amount: number | null
+  quote_date: string | null
+  data_quality: string
+}
+
+export interface PromotionFunnelLevel {
+  level: number
+  label: string
+  base: number
+  promoted: number
+  broken: number
+  failed: number
+  unverifiable: number
+  valid_base: number
+  /** 旧口径 promoted / base；base=0 时为 null */
+  legacy_rate: number | null
+  /** 可验证口径 promoted / valid_base；valid_base=0 时为 null */
+  verified_rate: number | null
+  stocks: PromotionFunnelStock[]
+}
+
+export interface PromotionFunnelQuality {
+  status: PromotionFunnelQualityStatus
+  reasons: string[]
+  prev_up: string
+  today_up: string
+  today_broken: string
+  today_daily: string
+}
+
+export interface PromotionFunnel {
+  trade_date: string
+  prev_date: string | null
+  quality: PromotionFunnelQuality
+  levels: PromotionFunnelLevel[]
+}
+
+export interface PromotionFunnelDateItem {
+  trade_date: string
+  prev_date: string | null
+  has_previous_pool: boolean
+  has_today_pool: boolean
+  quality_status: PromotionFunnelQualityStatus
+  can_calculate_verified_rate: boolean
+}
+
+export interface PromotionFunnelDates {
+  dates: PromotionFunnelDateItem[]
 }
 
 /**
@@ -888,6 +1121,52 @@ export interface LhbItem {
   interpretation: string | null
 }
 
+/** 席位归类：其余营业部一律按「游资」展示，知名席位再带绰号 */
+export type LhbSeatKind = 'hot_money' | 'institution' | 'northbound'
+
+/** 龙虎榜买卖前五里的一个营业部席位 */
+export interface LhbSeatItem {
+  seat_name: string
+  seat_kind: LhbSeatKind
+  /** 知名营业部的市场绰号（「作手新一」这类），没有时为 null */
+  seat_nickname: string | null
+  buy_amount: number | null
+  sell_amount: number | null
+  net_amount: number | null
+  /** 占总成交比例，0~1 的小数 */
+  buy_ratio: number | null
+  sell_ratio: number | null
+}
+
+export interface LhbSeatDetail {
+  trade_date: string
+  code: string
+  name: string | null
+  buy: LhbSeatItem[]
+  sell: LhbSeatItem[]
+  /** false = 该日席位明细还没采集（不是「没有席位」） */
+  available: boolean
+}
+
+export interface LhbSeatHistoryItem {
+  trade_date: string
+  code: string
+  name: string | null
+  /** 按席位当日净额方向 */
+  side: 'buy' | 'sell'
+  buy_amount: number | null
+  sell_amount: number | null
+  net_amount: number | null
+}
+
+export interface LhbSeatHistory {
+  seat_name: string
+  seat_kind: LhbSeatKind
+  seat_nickname: string | null
+  days: number
+  items: LhbSeatHistoryItem[]
+}
+
 /** 板块分类口径。开盘红的「精选板块」是它自家的分类，不是传统一级行业 */
 export type SectorTaxonomy = 'kph_selected' | 'kph_industry'
 
@@ -964,6 +1243,78 @@ export interface SectorMembers {
   /** 取不到成分股的原因；能取到就是 null。当日必然取不到（数据源只给历史日期） */
   note: string | null
   members: SectorMemberItem[]
+}
+
+/**
+ * 题材交叉检索（S2-C）。成员来自 `sector_member` 快照，**不是**实时全市场。
+ */
+export interface ThemeSearchSector {
+  code: string
+  name: string
+  taxonomy: string
+  member_count: number
+  has_data: boolean
+}
+
+export interface ThemeSearchHit {
+  code: string
+  name: string
+}
+
+export interface ThemeSearchStock {
+  code: string
+  name: string | null
+  match_count: number
+  sectors: ThemeSearchHit[]
+  trade_date: string
+  limit_up_consecutive: number | null
+}
+
+export interface ThemeSearchCoverage {
+  /** 同 taxonomy、按 (taxonomy, sector_code) 去重的观察覆盖 */
+  observed_sector_count: number
+  expected_sector_count: number
+  /** 旧字段：与 observed_sector_count 同义 */
+  sector_count: number
+  /** 旧字段：与 expected_sector_count 同义 */
+  expected_sectors: number
+  sample_rows: number
+  distinct_stocks: number
+  coverage_taxonomies: string[]
+  selected_sector_count: number
+  selected_sector_observed: number
+  /** 当前数据源恒为 false：数量达标不等于成员完整 */
+  has_completion_proof: boolean
+  /** 旧字段：S3 起严格映射为完成证明 */
+  has_completeness_evidence: boolean
+  coverage_status: string
+  coverage_unknown: boolean
+  note: string | null
+}
+
+export interface ThemeSearch {
+  requested_as_of: string | null
+  resolved_as_of: string | null
+  source_snapshot_date: string | null
+  fetched_at: string | null
+  is_exact_date: boolean
+  known_by_observation_time: boolean | null
+  historical_signal_eligible: boolean
+  snapshot_age_days: number | null
+  quality_version: string
+  taxonomy: string
+  selected_sectors: ThemeSearchSector[]
+  mode: 'AND' | 'OR'
+  market: string
+  total: number
+  shown: number
+  has_more: boolean
+  offset: number
+  limit: number
+  coverage: ThemeSearchCoverage
+  quality: { status: string; version: string; reasons: string[] }
+  warnings: string[]
+  items: ThemeSearchStock[]
 }
 
 /**
@@ -1585,6 +1936,387 @@ export interface StockThemes {
   themes: StockThemeItem[]
   /** 被「身份 / 地域 / 业绩」黑名单剔掉的标签；`themes` 为空时用于悬浮说明 */
   suppressed: string[]
+}
+
+/** S3-C：观察日研究依据（只读） */
+export interface StockResearchTheme {
+  name: string
+  sector_code: string | null
+  taxonomy: string | null
+  fetched_at: string | null
+  /** CLOSE / PRIOR_DAY / SAME_DAY_UNKNOWN / LATER / POST_CLOSE_UNKNOWN / UNKNOWN */
+  known_by: string
+}
+
+export interface StockResearchDaily {
+  trade_date: string
+  close: number | null
+  pct_chg: number | null
+  known_by: string
+}
+
+/** S4-A：有充分时间证明在 cutoff 已知、且质量满足来源规则的内容 */
+export interface StockResearchCutoffKnown {
+  previous_close_date: string | null
+  /** UP / BROKEN / DOWN / NOT_IN_POOL / POOL_CONFLICT / UNKNOWN */
+  pool_status: string
+  board_height: number | null
+  /** 只含「来源可信 + 截止前已知」的成员池 */
+  observed_pool_membership: string[]
+  /** 三个池来源是否都在截止前可证明 */
+  pool_scope_complete?: boolean
+  /** 有成员记录但未能在截止前证明的来源 */
+  unconfirmed_pool_sources?: string[]
+  /** @deprecated 来源质量已移到顶层 source_quality */
+  pool_quality?: Record<string, string>
+  daily: StockResearchDaily | null
+  /** 只含 PRIOR_DAY（观察日之前已取到）的题材 */
+  themes: StockResearchTheme[]
+  /** 当前数据源无法证明盘后发布时间 → 恒为空 */
+  concepts: StockResearchTheme[]
+  sentiment: Record<string, number | null> | null
+}
+
+/** S5-A：没有首次入库时间的日终事实（只作复盘，不是可交易盘中信号） */
+export interface StockResearchEndOfDayFact {
+  daily: StockResearchDaily | null
+  sentiment: Record<string, number | null> | null
+  known_by: string
+  reason_code: string
+  note?: string | null
+}
+
+/** S4-A：LATER / SAME_DAY_UNKNOWN / POST_CLOSE_UNKNOWN / UNKNOWN */
+export interface StockResearchUnknownOrLater {
+  themes: StockResearchTheme[]
+  concepts: StockResearchTheme[]
+  reasons: string[]
+  /** 截止前未能证明的池成员/冲突（后得或不可证明） */
+  pool?: {
+    status: string
+    /** 原始观察（含已证明成员），仅用于审计 */
+    observed_pool_membership: string[]
+    /** 未能证明的成员（展示用，不含已证明成员） */
+    unconfirmed_membership?: string[]
+    /** 未能在 cutoff 前证明的来源（固定三池口径） */
+    pending_sources?: string[]
+    reason_code: string
+    known_by: string
+    known_at: string | null
+  } | null
+}
+
+/** 兼容字段：已知子集（S4 起不再承载 LATER 题材） */
+export interface StockResearchAsKnown {
+  previous_close_date: string | null
+  limit_status: string
+  board_height: number | null
+  observed_pool_membership: string[]
+  pool_scope_complete?: boolean
+  unconfirmed_pool_sources?: string[]
+  /** @deprecated 来源质量已移到顶层 source_quality */
+  pool_quality?: Record<string, string>
+  daily: StockResearchDaily | null
+  themes: StockResearchTheme[]
+  concepts: StockResearchTheme[]
+  sentiment: Record<string, number | null> | null
+  schema_version?: string
+  subset_of?: string | null
+}
+
+export interface StockResearchOutcome {
+  outcome_date: string | null
+  status: string
+  pct_chg: number | null
+  close: number | null
+  limit_up_again: boolean | null
+  /** 关键字段是否齐全（行存在 ≠ 字段有效） */
+  sample_valid?: boolean
+  missing_fields?: string[]
+  reason_code: string | null
+  known_by: string
+}
+
+export interface StockResearchEvidence {
+  claim: string
+  source_table: string
+  source_trade_date: string | null
+  fetched_at: string | null
+  /** 上游首次发布时间；无法证实时为 null（不虚构） */
+  source_published_at?: string | null
+  /** 本站观察到这条证据的时间 */
+  observed_at?: string | null
+  /** 最早可用时刻 = max(observed_at, published_at) */
+  known_at?: string | null
+  /** 该证据对应的观察 cutoff 时刻（Asia/Shanghai，ISO 8601） */
+  cutoff_at?: string | null
+  known_by: string
+  /** 来源完成性（与 known_by 的时点语义分开） */
+  evidence_quality?: string | null
+  quality: string
+  reason_code: string | null
+  is_forward_known: boolean
+  /** AT_CUTOFF_KNOWN / UNKNOWN_OR_LATER / FORWARD_OUTCOME，三桶互斥 */
+  time_bucket?: string
+  summary: string | null
+}
+
+export interface StockResearchContext {
+  code: string
+  name: string | null
+  requested_as_of: string | null
+  resolved_trade_date: string
+  data_as_of: string | null
+  evidence_version?: string
+  pit_version?: string
+  observation_date?: string | null
+  cutoff?: string
+  /** CLOSE 对应的明确时刻（观察日 15:00 Asia/Shanghai） */
+  cutoff_at?: string | null
+  cutoff_label?: string | null
+  timezone?: string
+  /** S5 审查整改：naive 时间策略与写入时间来源（可审计） */
+  time_policy?: {
+    cutoff: string
+    cutoff_at: string
+    timezone: string
+    naive_timestamp_policy: string
+    naive_timezone_trusted: boolean
+    write_path_time_source: string
+    note: string
+  }
+  /** 来源采集质量（当前审查元数据，不是 15:00 时点事实） */
+  source_quality?: {
+    note: string
+    pools: Record<string, string>
+    pool_trusted: Record<string, boolean>
+    pool_known_at: Record<string, string | null>
+  }
+  historical_signal_eligible: boolean
+  quality: { status: string; reasons: string[] }
+  /** S4-A：三桶互斥。旧后端没有该字段，前端回落到兼容子集。 */
+  at_cutoff_known?: StockResearchCutoffKnown
+  /** S5-A：无首次入库时间的日终事实 */
+  end_of_day_fact?: StockResearchEndOfDayFact | null
+  unknown_or_later?: StockResearchUnknownOrLater
+  evidence_counts?: Record<string, number>
+  /** 兼容字段：已知子集（不含 LATER / 同日未知 / 盘后未知 / 日终事实） */
+  as_known_on_day: StockResearchAsKnown
+  later_outcome: StockResearchOutcome
+  evidence: StockResearchEvidence[]
+  notes: string[]
+}
+
+/** S5-C：盘后主线研究工作台的聚合响应 */
+export interface WorkbenchQualitySource {
+  source: string
+  /** 单来源状态（与组合视图分开） */
+  source_status?: string
+  status: string
+  combined_view_status: string
+  completion_proof: boolean
+  reason_codes: string[]
+}
+
+export interface WorkbenchLevel {
+  level: number
+  label: string
+  base: number
+  promoted: number
+  broken: number
+  failed: number
+  unverifiable: number
+  valid_base: number
+  legacy_rate: number | null
+  verified_rate: number | null
+}
+
+export interface Workbench {
+  as_of: string
+  data_as_of: string | null
+  quality_version: string
+  scope: { sector_codes: string[]; mode: string; market: string; view: string }
+  sentiment: {
+    status: string
+    as_of: string
+    summary: Record<string, number | null> | null
+    outcome_date?: string | null
+    outcome?: Record<string, number | string | null> | null
+    reasons: string[]
+  }
+  promotion: {
+    status: string
+    prev_date: string | null
+    levels: WorkbenchLevel[]
+    reasons: string[]
+  }
+  resonance: {
+    status: string
+    coverage: {
+      member_observed_rows: number
+      member_unique_count: number
+      member_completion_proof: boolean
+      observed_sectors: number
+      expected_sectors: number
+      observed_limit_up_count: number | null
+      observed_limit_up_ratio: number | null
+      ratio_scope: string
+    } | null
+    state_counts: Record<string, number>
+    member_snapshot_date: string | null
+    pit: Record<string, unknown> | null
+    reasons: string[]
+    warnings: string[]
+  }
+  outcome: {
+    status: string
+    outcome_date: string | null
+    stats: ResonanceStats | null
+    by_state: Record<string, ResonanceStats>
+    reasons: string[]
+  }
+  quality: {
+    version: string
+    sources: WorkbenchQualitySource[]
+    warnings: string[]
+    /** data_as_of 只表示日线最大日期，不代表所有来源都覆盖到该日 */
+    data_as_of_note?: string
+  }
+  pagination: { total: number; shown: number; has_more: boolean }
+  rows: ResonanceRow[]
+  stock_research?: StockResearchContext | null
+  warnings: string[]
+  notes: string[]
+}
+
+export interface ResonanceStats {
+  sample_count: number
+  valid_count: number
+  missing_count: number
+  avg_pct: number | null
+  median_pct: number | null
+  outcome_up_count: number
+  outcome_down_count: number
+  outcome_flat_count: number
+  up_ratio: number | null
+  limit_up_again_count: number | null
+  limit_up_again_ratio: number | null
+  not_limit_up_count: number | null
+  unverifiable_count: number
+  label?: string
+}
+
+export interface ResonanceRow {
+  code: string
+  name: string | null
+  sector_codes: string[]
+  sector_count: number
+  state: string
+  state_label: string
+  consecutive: number | null
+  first_seal_time: string | null
+  pct_chg: number | null
+  outcome_pct_chg: number | null
+  outcome_close: number | null
+  limit_up_again: boolean | null
+}
+
+export interface SectorResonance {
+  as_of: string
+  member_snapshot_date: string | null
+  outcome_date: string | null
+  mode: string
+  market: string
+  taxonomy: string
+  selected_sectors: {
+    code: string
+    name: string
+    taxonomy: string
+    member_count: number
+    has_data: boolean
+  }[]
+  coverage: {
+    member_observed_rows: number
+    member_unique_count: number
+    member_completion_proof: boolean
+    observed_sectors: number
+    expected_sectors: number
+    observed_limit_up_count: number | null
+    observed_limit_up_ratio: number | null
+    ratio_scope: string
+    note: string
+  }
+  pit: {
+    historical_signal_eligible: boolean
+    member_snapshot_known_by: string | null
+    known_by_observation_time: boolean | null
+    later_snapshot_for_review: boolean | null
+  }
+  market_sentiment: {
+    limit_up_count: number | null
+    broken_rate: number | null
+    max_consecutive: number | null
+  } | null
+  state_counts: Record<string, number>
+  outcome: ResonanceStats
+  outcome_status: string
+  outcome_reason_codes: string[]
+  by_state: Record<string, ResonanceStats>
+  total: number
+  shown: number
+  has_more: boolean
+  offset: number
+  limit: number
+  quality: { status: string; reasons: string[] }
+  warnings: string[]
+  notes: string[]
+  rows: ResonanceRow[]
+}
+
+/** S4-B：单个数据源在某交易日的可信度快照 */
+export interface QualitySourceItem {
+  source: string
+  trade_date: string | null
+  /** VERIFIED_SOURCE / PARTIAL / UNVERIFIABLE / NOT_COLLECTED / SOURCE_ERROR / PENDING / NOT_TRADE_DAY */
+  status: string
+  /** data-quality-v2 的单来源状态（与 status 同值，单独命名以便组合视图区分） */
+  source_status?: string
+  /** 组合视图状态；单来源时与 status 相同（limit_pool 需要三池同时可信） */
+  combined_view_status?: string
+  quality_version?: string
+  reason_codes: string[]
+  observed_rows: number
+  expected_rows: number | null
+  observed_sectors: number | null
+  expected_sectors: number | null
+  completion_proof: boolean
+  latest_observation_date: string | null
+  latest_valid_snapshot: string | null
+  latest_attempt: Record<string, unknown> | null
+  note: string | null
+  /** 各来源的附加明细（taxonomies / frames / missing_fields / has_0926 …） */
+  [key: string]: unknown
+}
+
+export interface QualityOverview {
+  database: string | null
+  quality_version?: string
+  as_of: string
+  days: number
+  window_start: string | null
+  window_end: string | null
+  sources: string[]
+  items: QualitySourceItem[]
+}
+
+export interface QualityTimeline {
+  database: string | null
+  source: string
+  days: number
+  window_start: string | null
+  window_end: string | null
+  generated_at: string
+  points: QualitySourceItem[]
 }
 
 /**
@@ -2471,6 +3203,8 @@ export interface RpsRow {
   industry: string | null
   /** 量价因子分（0~100，仅 order=factor 时计算） */
   factor_score: number | null
+  /** 入选原因：每项一个 fact dict（任务书 §5.4） */
+  reasons: Array<{ key: string; label: string; value?: number | string | null; threshold?: number; passed?: boolean }>
 }
 
 export interface IndustryCount {
@@ -2483,6 +3217,12 @@ export interface RpsBoard {
   rows: RpsRow[]
   /** 返回行里各一级行业的只数，取前 5 */
   industry_top: IndustryCount[]
+  /** 评估口径："full_market" 或 "top_n" */
+  selection_scope: string
+  /** top_n 模式下的 N 值 */
+  selection_cap: number | null
+  /** 截断前的候选数 */
+  evaluated_count: number | null
 }
 
 
@@ -3268,3 +4008,303 @@ export interface RiskStatus {
   pref: RiskPref
 }
 
+
+// ---------------------------------------------------------------------------
+// P0.2 研究接口（只读；研究指标 ≠ 已验证策略）
+// ---------------------------------------------------------------------------
+
+export interface ResearchStrategy {
+  id: string
+  version: string
+  status: string
+}
+
+export interface ResearchCoverage {
+  candidates?: number
+  bars?: number
+  with_boards?: number
+  days?: number
+  boards?: number
+  with_members?: number
+  note?: string
+  status?: string
+  /** P0.9：ok / no_bars / no_rps / no_rps60 / partial_rps / fallback / … */
+  data_status?: string
+  status_text?: string
+  daily_rows?: number
+  rps_rows?: number
+  rps60_rows?: number
+  rps_coverage?: number | null
+  orphan_rps?: boolean
+  rps_missing_rows?: number
+  excluded_short_bars?: number
+  boards_in_day?: number
+  boards_with_history?: number
+  boards_with_rps20?: number
+  excluded_short_history?: number
+  excluded_no_rps20?: number
+  matched?: number
+  returned?: number
+  truncated?: number
+  window_only_boards?: number
+  manifest_installed?: boolean
+  manifest_boards?: number
+  breadth_complete?: number
+  breadth_mismatch?: number
+  breadth_partial?: number
+  breadth_unknown?: number
+}
+
+/** 板块日期回退说明（P0.9-03）：请求日没有板块日线时实际用了哪一天。 */
+export interface ResearchFallback {
+  applied: boolean
+  requested_date: string
+  actual_data_date: string | null
+  gap_trading_days: number | null
+  severity: string
+  reason: string | null
+}
+
+export interface ResearchTrendRow {
+  code: string
+  name: string | null
+  industry: string | null
+  trade_date: string
+  close?: number
+  ma20?: number | null
+  ma60?: number | null
+  ma120?: number | null
+  ma20_slope?: number | null
+  ma60_slope?: number | null
+  ma120_slope?: number | null
+  trend_days?: number
+  ret20?: number | null
+  ret60?: number | null
+  ret120?: number | null
+  rps20?: number | null
+  rps60?: number | null
+  rps120?: number | null
+  amount_ratio20?: number | null
+  off_high60?: number | null
+  boards?: string[]
+  reasons?: string[]
+  unmet?: string[]
+  missing?: string[]
+  state: string
+  strategy: ResearchStrategy
+}
+
+export interface ResearchTrendOut {
+  trade_date: string
+  /** 库内最新日线日；页面据此提示「所选日期是历史数据」 */
+  data_latest?: string | null
+  rows: ResearchTrendRow[]
+  coverage: ResearchCoverage
+  strategy: ResearchStrategy
+}
+
+export interface ResearchLowStartRow {
+  code: string
+  name: string | null
+  industry: string | null
+  trade_date: string
+  close: number
+  pos_pct: number
+  platform_days: number
+  platform_height: number
+  platform_high: number
+  vol_contraction: number
+  amount_ratio20?: number | null
+  ma20?: number | null
+  ma20_slope?: number | null
+  rps20?: number | null
+  /** P0.9-02：value / no_row / window / day_missing —— RPS20 为空时说明原因 */
+  rps_status?: string
+  state: string
+  reasons: string[]
+  missing: string[]
+  strategy: ResearchStrategy
+}
+
+export interface ResearchLowStartOut {
+  trade_date: string
+  data_latest?: string | null
+  rows: ResearchLowStartRow[]
+  coverage: ResearchCoverage
+  strategy: ResearchStrategy
+}
+
+export interface ResearchSectorRow {
+  sector_code: string
+  name: string
+  trade_date: string
+  ret5?: number | null
+  ret10?: number | null
+  ret20?: number | null
+  ret60?: number | null
+  rps20: number
+  amount_ratio20?: number | null
+  up_ratio?: number | null
+  strong_days: number
+  state: string
+  /** P0.9-05：只用板块日线得出的强弱（不受成分股 manifest 影响） */
+  state_daily?: string
+  /** P0.9-05：complete / partial / failed / mismatch / missing_manifest / no_members … */
+  breadth_status?: string
+  core: { code: string; pct_chg: number | null }[]
+  missing: string[]
+  strategy: ResearchStrategy
+}
+
+export interface ResearchSectorOut {
+  trade_date: string
+  requested_date?: string
+  /** P0.9-03：实际使用的数据日期（可能早于请求日） */
+  actual_data_date?: string | null
+  fallback?: ResearchFallback
+  data_latest?: string | null
+  rows: ResearchSectorRow[]
+  coverage: ResearchCoverage
+  strategy: ResearchStrategy
+}
+
+
+// ------------------------------------------------- 情绪 × 次日表现（S1-B）
+
+export type SentimentNextDayGroup =
+  | 'all_limit_up'
+  | 'first_board'
+  | 'second_board'
+  | 'third_plus'
+  | 'broken'
+  | 'failed_promotion'
+
+export type SentimentNextDayMetric =
+  | 'limit_up_count'
+  | 'broken_rate'
+  | 'max_consecutive'
+  | 'advance_ratio'
+
+export type SentimentNextDayStatus =
+  | 'VERIFIED'
+  | 'PARTIAL'
+  | 'PENDING'
+  | 'UNVERIFIED'
+  | 'EMPTY'
+
+export interface SentimentNextDayPoint {
+  sample_date: string
+  outcome_date: string | null
+  group: SentimentNextDayGroup
+  sentiment_value: number | null
+  limit_up_count: number | null
+  broken_rate: number | null
+  max_consecutive: number | null
+  up_count: number | null
+  down_count: number | null
+  advance_ratio: number | null
+  sample_count: number
+  valid_count: number
+  missing_count: number
+  avg_pct: number | null
+  median_pct: number | null
+  outcome_up_count: number
+  outcome_down_count: number
+  outcome_flat_count: number
+  up_ratio: number | null
+  limit_up_again_count: number | null
+  limit_up_again_ratio: number | null
+  not_limit_up_count: number | null
+  unverifiable_count: number
+  avg_open_pct: number | null
+  avg_close_vs_open: number | null
+  data_quality_status: SentimentNextDayStatus
+  data_quality_reasons: string[]
+  data_as_of: string | null
+}
+
+export interface SentimentNextDayBand {
+  label: string
+  lower: number | null
+  upper: number | null
+  day_count: number
+  stat_day_count: number
+  sample_count: number
+  valid_count: number
+  /** 逐券 pooled 均值（每个证券-交易日一个观测） */
+  security_weighted_avg_pct: number | null
+  /** 交易日等权均值（S1 旧口径，仅供对照） */
+  day_equal_weight_avg_pct: number | null
+  avg_pct: number | null
+  /** 全部有效观测的合并中位数 */
+  median_pct: number | null
+  up_ratio: number | null
+  limit_up_again_ratio: number | null
+}
+
+export interface SentimentNextDaySummary {
+  day_count: number
+  stat_day_count: number
+  sample_count: number
+  valid_count: number
+  missing_count: number
+  security_weighted_avg_pct: number | null
+  day_equal_weight_avg_pct: number | null
+  avg_pct: number | null
+  median_pct: number | null
+  up_count: number
+  down_count: number
+  flat_count: number
+  up_ratio: number | null
+  limit_up_again_count: number | null
+  limit_up_again_ratio: number | null
+  not_limit_up_count: number | null
+  unverifiable_count: number
+  avg_open_pct: number | null
+  avg_close_vs_open: number | null
+}
+
+export interface SentimentNextDay {
+  group: SentimentNextDayGroup
+  group_label: string
+  metric: SentimentNextDayMetric
+  metric_label: string
+  days: number
+  threshold_version: string
+  aggregation_version: string
+  thresholds: { label: string; lower: number | null; upper: number | null }[]
+  data_as_of: string | null
+  dates: string[]
+  series: SentimentNextDayPoint[]
+  summary: SentimentNextDaySummary
+  bands: SentimentNextDayBand[]
+  quality: {
+    status_counts: Record<string, number>
+    pending_days: string[]
+    unverified_days: string[]
+    /** D 日情绪指标缺失：保留逐券统计，但不进任何档位 */
+    metric_missing_days?: string[]
+    group_note: string
+  }
+  notes: string[]
+}
+
+export interface SentimentNextDayQuery {
+  days?: number
+  group?: SentimentNextDayGroup
+  metric?: SentimentNextDayMetric
+  includePending?: boolean
+  date?: string | null
+}
+
+export interface StockLimitRecord {
+  trade_date: string
+  pool_type: 'up' | 'broken' | string
+  name: string | null
+  pct_chg: number | null
+  price: number | null
+  consecutive: number | null
+  seal_amount: number | null
+  first_seal_time: string | null
+  open_times: number | null
+}

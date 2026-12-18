@@ -5,6 +5,7 @@ import type { ChartOption } from './EChart'
 import Panel from './Panel'
 import LoadState from './LoadState'
 import { AXIS_LABEL, AXIS_LINE, CHART, GRID, SPLIT_LINE, TOOLTIP } from '../lib/chart'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 行业宽度面板：把「站上 MA20 的个股占比」拆到**一级行业**看，一眼分辨谁在扛、谁在拖。
@@ -64,6 +65,7 @@ export default function IndustryBreadthPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const items = data?.items ?? []
   // 后端已按占比降序；占比为空的（分母 0）排在末尾，取最强/最弱时剔掉
   const ranked = items.filter((item) => item.ratio != null)
@@ -71,6 +73,7 @@ export default function IndustryBreadthPanel({
   const weakest = ranked[ranked.length - 1]
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.items.length === 0) return {}
     const names = data.items.map((item) => item.industry)
     return {
@@ -142,7 +145,7 @@ export default function IndustryBreadthPanel({
         },
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || items.length === 0) {
     return (

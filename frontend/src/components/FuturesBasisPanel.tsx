@@ -16,6 +16,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtNum, fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 期指年化基差面板：IF / IH / IC / IM 主力连续相对现货指数的年化基差。
@@ -56,9 +57,11 @@ export default function FuturesBasisPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? []
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0) return {}
     const shortDates = data.dates.map(fmtShortDate)
     const names = data.series.map((item) => `${item.code} ${item.name ?? ''}`.trim())
@@ -152,7 +155,7 @@ export default function FuturesBasisPanel({
           : {}),
       })),
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || latest.length === 0) {
     return (

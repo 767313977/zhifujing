@@ -24,6 +24,7 @@ import Layout from '../components/Layout'
 import Panel from '../components/Panel'
 import SortTh from '../components/SortTh'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
 import {
   AXIS_LABEL,
   AXIS_LINE,
@@ -37,6 +38,8 @@ import {
 import { fmtAmount, fmtInt, fmtNum, fmtPct, fmtShortDate, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
+import { useChartThemeVersion } from '../components/ChartFrame'
 
 /** 走势图回看的交易日数。与后端默认值一致（上限 250，够看半年）。 */
 const SERIES_DAYS = 60
@@ -157,6 +160,7 @@ function rangeLabel(dates: string[]): string {
 }
 
 export default function Funds() {
+  const chartTheme = useChartThemeVersion()
   const [date, setDate] = useState<string | null>(null)
   const [dates, setDates] = useState<string[]>([])
   const [overview, setOverview] = useState<FundFlowOverview | null>(null)
@@ -341,18 +345,18 @@ export default function Funds() {
   }, [ddeOrder, date])
 
   const marginOption = useMemo<ChartOption>(
-    () => (series && series.dates.length > 0 ? buildMarginOption(series) : {}),
-    [series],
+    () => (void chartTheme, series && series.dates.length > 0 ? buildMarginOption(series) : {}),
+    [series, chartTheme],
   )
 
   const hsgtOption = useMemo<ChartOption>(
-    () => (series && series.dates.length > 0 ? buildHsgtOption(series) : {}),
-    [series],
+    () => (void chartTheme, series && series.dates.length > 0 ? buildHsgtOption(series) : {}),
+    [series, chartTheme],
   )
 
   const futuresOption = useMemo<ChartOption>(
-    () => (futuresSeries ? buildFuturesOption(futuresSeries) : {}),
-    [futuresSeries],
+    () => (void chartTheme, futuresSeries ? buildFuturesOption(futuresSeries) : {}),
+    [futuresSeries, chartTheme],
   )
 
   // 下面四张卡片的小字计算先落地成常量：JSX 里写几层可选链会读不清，
@@ -879,6 +883,16 @@ function Toggle<T extends string>({
   )
 }
 
+/** ETF 单只榜「复制整表」的列口径：与表头同序，取原始数值 */
+const ETF_FLOW_COPY_COLUMNS: TableColumn<EtfFlowItem>[] = [
+  { label: '代码', value: (item) => item.code },
+  { label: '名称', value: (item) => item.name },
+  { label: '涨跌幅', value: (item) => item.pct_chg },
+  { label: '成交额', value: (item) => item.amount },
+  { label: '份额变化', value: (item) => item.share_delta },
+  { label: '净申赎', value: (item) => item.net_inflow },
+]
+
 function EtfTable({ items }: { items: EtfFlowItem[] }) {
   // 首屏不排，保持后端顺序（已按当前口径排序）；点列头才排。
   // ⚠️ 排的只是**后端返回的这批**（默认净申赎前 30 只），不是全市场 ——
@@ -886,8 +900,14 @@ function EtfTable({ items }: { items: EtfFlowItem[] }) {
   const [sort, shown] = useSort(items, ETF_FLOW_SORTS, { key: null })
 
   return (
-    <div className="max-h-[440px] overflow-auto">
-      <table className="grid-table">
+    <>
+      {shown.length > 0 && (
+        <div className="flex justify-end px-3 py-1.5">
+          <TableCopyActions rows={shown} columns={ETF_FLOW_COPY_COLUMNS} />
+        </div>
+      )}
+      <div className="max-h-[440px] overflow-auto">
+        <table className="grid-table">
         <thead>
           <tr>
             <SortTh sortKey="code" {...sort}>代码</SortTh>
@@ -938,7 +958,8 @@ function EtfTable({ items }: { items: EtfFlowItem[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   )
 }
 
@@ -1080,13 +1101,30 @@ function IndustryCell({ industry }: { industry: string | null }) {
   )
 }
 
+/** DDE 榜「复制整表」的列口径：板块 / 行业导出完整字符串 */
+const DDE_COPY_COLUMNS: TableColumn<DdeItem>[] = [
+  { label: '代码', value: (item) => item.code },
+  { label: '名称', value: (item) => item.name },
+  { label: '板块', value: (item) => item.sectors.join('、') },
+  { label: '行业', value: (item) => item.industry },
+  { label: '涨跌幅', value: (item) => item.pct_chg },
+  { label: '收盘价', value: (item) => item.close },
+  { label: '5日DDE', value: (item) => item.dde },
+]
+
 function DdeTable({ items }: { items: DdeItem[] }) {
   // 首屏不排，保持后端顺序（已按当前口径排序）；点列头才排 —— 与其它榜一致
   const [sort, shown] = useSort(items, DDE_SORTS, { key: null })
 
   return (
-    <div className="max-h-[440px] overflow-auto">
-      <table className="grid-table">
+    <>
+      {shown.length > 0 && (
+        <div className="flex justify-end px-3 py-1.5">
+          <TableCopyActions rows={shown} columns={DDE_COPY_COLUMNS} />
+        </div>
+      )}
+      <div className="max-h-[440px] overflow-auto">
+        <table className="grid-table">
         <thead>
           <tr>
             <SortTh sortKey="code" {...sort}>代码</SortTh>
@@ -1143,9 +1181,25 @@ function DdeTable({ items }: { items: DdeItem[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   )
 }
+
+/** 机构席位榜「复制整表」的列口径：与表头同序 */
+const INSTITUTION_COPY_COLUMNS: TableColumn<InstitutionItem>[] = [
+  { label: '代码', value: (item) => item.code },
+  { label: '名称', value: (item) => item.name },
+  { label: '板块', value: (item) => item.sectors.join('、') },
+  { label: '行业', value: (item) => item.industry },
+  { label: '涨跌幅', value: (item) => item.pct_chg },
+  { label: '买方机构', value: (item) => item.buy_count },
+  { label: '卖方机构', value: (item) => item.sell_count },
+  { label: '买入额', value: (item) => item.buy_amount },
+  { label: '卖出额', value: (item) => item.sell_amount },
+  { label: '净买额', value: (item) => item.net_amount },
+  { label: '上榜原因', value: (item) => item.reason },
+]
 
 function InstitutionTable({ items }: { items: InstitutionItem[] }) {
   // 首屏不排，保持后端顺序（已按当前口径排序）；点列头才排。
@@ -1154,8 +1208,14 @@ function InstitutionTable({ items }: { items: InstitutionItem[] }) {
   const [sort, shown] = useSort(items, INSTITUTION_SORTS, { key: null })
 
   return (
-    <div className="max-h-[440px] overflow-auto">
-      <table className="grid-table">
+    <>
+      {shown.length > 0 && (
+        <div className="flex justify-end px-3 py-1.5">
+          <TableCopyActions rows={shown} columns={INSTITUTION_COPY_COLUMNS} />
+        </div>
+      )}
+      <div className="max-h-[440px] overflow-auto">
+        <table className="grid-table">
         <thead>
           <tr>
             <SortTh sortKey="code" {...sort}>代码</SortTh>
@@ -1240,7 +1300,8 @@ function InstitutionTable({ items }: { items: InstitutionItem[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   )
 }
 
