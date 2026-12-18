@@ -122,7 +122,7 @@ test('A11：切主题不重挂内容（输入保留），图表展示层随 data
   const input = screen.getByLabelText('草稿输入') as HTMLInputElement
   fireEvent.change(input, { target: { value: '未保存草稿' } })
   expect(mounts).toHaveBeenCalledTimes(1)
-  expect(screen.getByTestId('chart-color').textContent).toBe('#1f2328')
+  expect(screen.getByTestId('chart-color').textContent).toBe('#142033')
 
   fireEvent.click(screen.getByRole('button', { name: '切换到深色模式' }))
   await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'))
@@ -131,7 +131,7 @@ test('A11：切主题不重挂内容（输入保留），图表展示层随 data
   expect(mounts).toHaveBeenCalledTimes(1)
   // 图表颜色随后刷新为深色主题
   await waitFor(() =>
-    expect(screen.getByTestId('chart-color').textContent).toBe('#d4dce2'),
+    expect(screen.getByTestId('chart-color').textContent).toBe('#e8eef8'),
   )
 })
 

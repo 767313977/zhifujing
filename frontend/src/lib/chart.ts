@@ -35,14 +35,14 @@ const LIGHT: ChartPalette = {
   // 涨停 / 跌停标记：同色相再深一档，压在普通柱上仍一眼看出是「更重的那根」
   limitUp: '#a11712',
   limitDown: '#05603a',
-  fg: '#1f2328',
-  fgMuted: '#57606a',
-  fgDim: '#6a717d',
-  line: '#d8dee6',
-  soft: '#eaeef3',
+  fg: '#142033',
+  fgMuted: '#4d5f7a',
+  fgDim: '#62738c',
+  line: '#d2ddec',
+  soft: '#e8eef7',
   ink: '#ffffff',
-  page: '#ffffff',
-  shadow: '0 6px 20px rgba(15,23,42,0.14)',
+  page: '#eef2f8',
+  shadow: '0 12px 30px rgba(20,32,51,0.16)',
 }
 
 /**
@@ -56,14 +56,14 @@ const DARK: ChartPalette = {
   accent: '#58a6ff',
   limitUp: '#ff4d40',
   limitDown: '#2ea043',
-  fg: '#d4dce2',
-  fgMuted: '#9daab3',
-  fgDim: '#85929b',
-  line: '#31393f',
-  soft: '#1e272e',
-  ink: '#151d23',
-  page: '#10161a',
-  shadow: '0 6px 24px rgba(0,0,0,0.5)',
+  fg: '#e8eef8',
+  fgMuted: '#9fb0c9',
+  fgDim: '#8295b2',
+  line: '#263b5d',
+  soft: '#1a2c49',
+  ink: '#0d1729',
+  page: '#070d1a',
+  shadow: '0 18px 44px rgba(2,8,23,0.62)',
 }
 
 function isDark(): boolean {
