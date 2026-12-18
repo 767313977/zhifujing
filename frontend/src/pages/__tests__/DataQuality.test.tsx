@@ -156,3 +156,41 @@ test('timeline renders one cell per trading day', async () => {
   await waitFor(() => expect(mocks.qualityTimeline).toHaveBeenCalled())
   await waitFor(() => expect(screen.getByTitle('2026-09-24 · 未采集')).toBeTruthy())
 })
+
+test('V5.4 原因码同时显示中文短说明与英文原码供排查', async () => {
+  renderPage()
+  await waitFor(() => expect(table().getByText('涨停 / 炸板池')).toBeTruthy())
+  const tableText = screen.getByTestId('quality-table').textContent ?? ''
+  expect(tableText).toContain('最近一次采集失败，沿用旧快照')
+  expect(tableText).toContain('LATEST_ATTEMPT_FAILED_SNAPSHOT_RETAINED')
+  fireEvent.click(table().getByText('板块成分快照'))
+  await waitFor(() => expect(screen.getAllByText(/缺成分完成证明/).length).toBeGreaterThan(0))
+  expect(screen.getAllByText(/NO_MEMBERS_COMPLETION_LOG/).length).toBeGreaterThan(0)
+})
+
+test('V5.4 周末默认自然日给出提示，不把未采集误读为真实缺失；显式手选日期始终优先', async () => {
+  mocks.qualityOverview.mockResolvedValue({ ...overview(), as_of: '2026-12-19' })
+  renderPage()
+  await waitFor(() => expect(document.querySelector('[data-quality-weekend-notice]')).not.toBeNull())
+  const notice = document.querySelector('[data-quality-weekend-notice]') as HTMLElement
+  expect(notice.textContent).toContain('2026-12-19')
+  expect(notice.textContent).toContain('非交易日/周末')
+  expect(notice.textContent).toContain('不等于采集失败')
+  // 默认（未手选）仍按既有契约不传 date 参数
+  expect(mocks.qualityOverview).toHaveBeenLastCalledWith(null, 30)
+  // 显式选择日期后提示消失，且请求带上手选日期
+  fireEvent.change(screen.getByLabelText('观察日') as HTMLInputElement, {
+    target: { value: '2026-12-18' },
+  })
+  await waitFor(() => expect(mocks.qualityOverview).toHaveBeenLastCalledWith('2026-12-18', 30))
+  await waitFor(() => expect(document.querySelector('[data-quality-weekend-notice]')).toBeNull())
+  // 恢复默认观察日仍回到不传 date 的既有契约
+  fireEvent.click(screen.getByRole('button', { name: '恢复默认观察日' }))
+  await waitFor(() => expect(mocks.qualityOverview).toHaveBeenLastCalledWith(null, 30))
+})
+
+test('V5.4 时间线标题注明独立于观察日', async () => {
+  renderPage()
+  await waitFor(() => expect(screen.getByText(/时间线窗口/)).toBeTruthy())
+  expect(screen.getByText(/独立于上方观察日，不随观察日变化/)).toBeTruthy()
+})
