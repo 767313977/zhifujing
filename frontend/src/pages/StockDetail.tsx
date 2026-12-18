@@ -41,6 +41,7 @@ import { K_VIEWS, fqLabel, useKLine } from '../lib/klinePeriod'
 import { alreadySynced, markSynced, readStockList } from '../lib/stockNav'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import { useChartThemeVersion } from '../components/ChartFrame'
 
 /**
  * 少于这么多根 K 就认为「历史不全」，打开时补一次。
@@ -324,6 +325,7 @@ const UNLOCK_SORTS: SortSpecs<StockUnlockRow> = {
 const NO_UNLOCK_ROWS: StockUnlockRow[] = []
 
 export default function StockDetail() {
+  const chartTheme = useChartThemeVersion()
   const { code = '' } = useParams<{ code: string }>()
   const [profile, setProfile] = useState<StockProfile | null>(null)
   const [themes, setThemes] = useState<StockThemes | null>(null)
@@ -697,10 +699,10 @@ export default function StockDetail() {
   const latestDde = dde && dde.rows.length > 0 ? dde.rows[dde.rows.length - 1] : null
   // 缓存图表 option：否则每次父组件重渲染（如 loading 变化）都会造一份新对象，
   // EChart 的 setOption(notMerge) 就整图重建一次（2026-10-10 修）
-  const ddeOption = useMemo(() => (dde ? buildDdeOption(dde.rows) : null), [dde])
+  const ddeOption = useMemo(() => (void chartTheme, dde ? buildDdeOption(dde.rows) : null), [dde, chartTheme])
   const chipOption = useMemo(
-    () => (chips && chips.histogram.length ? buildChipOption(chips) : null),
-    [chips],
+    () => (void chartTheme, chips && chips.histogram.length ? buildChipOption(chips) : null),
+    [chips, chartTheme],
   )
   /**
    * 所属题材（并进概况格的「所属题材」那一格，2026-10-10 用户要求）。
@@ -992,7 +994,7 @@ export default function StockDetail() {
               {kline.error && (
                 <div className="num mb-1 px-2 text-[13px] text-danger">{kline.error}</div>
               )}
-              <KLineChart bars={kline.bars} height={420} />
+              <KLineChart key={chartTheme} bars={kline.bars} height={420} />
             </div>
           ) : kline.error ? (
             <div className="px-4 py-10 text-center text-[14px] text-danger">

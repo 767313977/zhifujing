@@ -31,7 +31,8 @@ export function RiskBanner() {
     <div
       className={`border px-4 py-2 text-[13px] ${
         status.strict_mode
-          ? 'border-warn bg-warn text-white'
+          ? // 深色下 warn 被提亮（#e8a54b），白字压上去只有 2.1:1，改用页面底色当深色文字
+            'border-warn bg-warn text-white dark:text-ink-950'
           : 'border-warn/50 bg-warn/5 text-warn'
       }`}
     >

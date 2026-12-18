@@ -31,7 +31,12 @@ export default function Panel({
       style={animate ? { animationDelay: `${delay}ms` } : undefined}
     >
       <div className="panel-title">
-        <span className="text-fg">{title}</span>
+        <h2
+          className="m-0 min-w-0 text-fg"
+          style={{ fontSize: 'inherit', fontWeight: 'inherit', letterSpacing: 'inherit' }}
+        >
+          {title}
+        </h2>
         {/* 右上角是辅助信息（数量、口径），两处都要显式写：字号不写会跟着
             `.panel-title` 变成 15px，字重不写会继承它的 600 —— 那样这段就和
             一级标题抢视线了。12px + 常规字重 + 弱化色，才是「辅助注释」那一档。 */}

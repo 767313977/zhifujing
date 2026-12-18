@@ -12,18 +12,28 @@ import { AXIS_LABEL, AXIS_LINE, CHART, GRID, SPLIT_LINE, TOOLTIP, withAlpha } fr
 import { fmtNum, fmtShortDate } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import { useChartThemeVersion } from '../components/ChartFrame'
 
-/** 温度档 → 颜色。冷=便宜（绿）、热=贵（红），与全站红涨绿跌的色义一致。 */
-const TONE_COLOR: Record<string, string> = {
-  极冷: CHART.limitDown,
-  偏冷: CHART.down,
-  正常: CHART.fgDim,
-  偏热: CHART.up,
-  极热: CHART.limitUp,
-}
-
+/**
+ * 温度档 → 颜色。冷=便宜（绿）、热=贵（红），与全站红涨绿跌的色义一致。
+ * 用 switch 而不是模块级 Record：图表色按主题动态取（见 `chart.ts`）。
+ */
 function toneStyle(tone: string | null): { color: string } {
-  return { color: TONE_COLOR[tone ?? ''] ?? CHART.fgDim }
+  const color = (() => {
+    switch (tone) {
+      case '极冷':
+        return CHART.limitDown
+      case '偏冷':
+        return CHART.down
+      case '偏热':
+        return CHART.up
+      case '极热':
+        return CHART.limitUp
+      default:
+        return CHART.fgDim
+    }
+  })()
+  return { color }
 }
 
 function pctText(value: number | null): string {
@@ -50,6 +60,7 @@ function quantile(sorted: number[], q: number): number | null {
 }
 
 export default function Valuation() {
+  const chartTheme = useChartThemeVersion()
   const [data, setData] = useState<ValuationSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState('000300.SH')
@@ -95,6 +106,7 @@ export default function Valuation() {
   const [valSort, valRows] = useSort(data?.items ?? NO_ITEMS, VALUATION_SORTS, { key: null })
 
   const chart = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!series || series.points.length === 0) return {}
     const points = series.points
     const peValues = points
@@ -177,7 +189,7 @@ export default function Valuation() {
         },
       ],
     }
-  }, [series])
+  }, [series, chartTheme])
 
   const current = data?.items.find((item) => item.code === selected) ?? null
 
@@ -266,7 +278,17 @@ export default function Valuation() {
                     }`}
                   >
                     <td className="!text-left">
-                      <span className="text-fg">{item.name}</span>
+                      <button
+                        type="button"
+                        aria-pressed={item.code === selected}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          pick(item)
+                        }}
+                        className="text-left text-fg underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >
+                        {item.name}
+                      </button>
                       <span className="num ml-2 text-[12px] text-fg-dim">{item.code}</span>
                     </td>
                     <td className="num text-fg-muted">{item.as_of ?? '—'}</td>
@@ -321,7 +343,7 @@ export default function Valuation() {
           )}
         </Panel>
 
-        <p className="px-1 text-[12px] leading-relaxed text-fg-dim">
+        <p className="px-1 text-[12px] leading-relaxed text-fg-muted">
           数据来源：蛋卷指数估值（周频）。上证指数没有公开的指数级 PE 历史，因此不在清单里 ——
           没有就不列，不拿别的口径顶。分位仅供参考，不构成投资建议。
         </p>

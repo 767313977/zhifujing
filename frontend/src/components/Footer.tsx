@@ -18,7 +18,7 @@ export default function Footer() {
         href="https://beian.miit.gov.cn/"
         target="_blank"
         rel="noreferrer"
-        className="num text-[12px] text-fg-dim transition-colors hover:text-fg-muted"
+        className="num text-[12px] text-fg-muted transition-colors hover:text-fg"
       >
         陕ICP备2026027279号
       </a>

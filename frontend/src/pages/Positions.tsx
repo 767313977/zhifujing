@@ -6,7 +6,9 @@ import Layout from '../components/Layout'
 import LoadState from '../components/LoadState'
 import Panel from '../components/Panel'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtNum, fmtPct, todayLocal, toneOf } from '../lib/format'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /**
  * 持仓（FEAT-POSITIONS，2026-10-31）：**手工持仓，不接券商**。
@@ -40,6 +42,19 @@ function emptyForm(): FormState {
 
 const INPUT =
   'num w-full border border-line bg-ink-850 px-2 py-[5px] text-[13px] text-fg outline-none placeholder:text-fg-dim focus:border-fg-dim'
+
+const POSITION_COPY_COLUMNS: TableColumn<PositionRow>[] = [
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '建仓日', value: (row) => row.entry_date },
+  { label: '成本', value: (row) => row.entry_price },
+  { label: '数量（买入时）', value: (row) => row.shares },
+  { label: '现价', value: (row) => row.latest_close },
+  { label: '浮盈', value: (row) => row.pnl },
+  { label: '比例', value: (row) => row.pnl_pct },
+  { label: '仓位', value: (row) => row.position_pct },
+  { label: '备注', value: (row) => row.note },
+]
 
 export default function Positions() {
   const [rows, setRows] = useState<PositionRow[]>([])
@@ -302,7 +317,14 @@ export default function Positions() {
 
         <Panel
           title="我的持仓"
-          meta={<span className="num">{loading ? '加载中…' : `${rows.length} 只`}</span>}
+          meta={
+            <span className="num">
+              {loading ? '加载中…' : `${rows.length} 只`}
+              {!loading && rows.length > 0 && (
+                <TableCopyActions rows={rows} columns={POSITION_COPY_COLUMNS} className="ml-3" />
+              )}
+            </span>
+          }
           delay={80}
         >
           {rows.length === 0 ? (

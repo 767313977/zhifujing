@@ -16,6 +16,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 两融杠杆温度面板：两融余额是「散户与游资加了多少杠杆」最直接的水位。
@@ -108,9 +109,11 @@ export default function MarginTempPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? null
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0) return {}
     const shortDates = data.dates.map(fmtShortDate)
     return {
@@ -213,7 +216,7 @@ export default function MarginTempPanel({
         },
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || !latest) {
     return (

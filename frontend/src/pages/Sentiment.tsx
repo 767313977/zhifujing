@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Breadth, Erp, EtfNetFlow, FearGreed, FuturesBasis, IndexHistory, IndexSeries, IndustryBreadth, MarginTemp, NhNl, Northbound, Obv, RelayTemp, Sentiment, Volatility } from '../api/types'
 import Alert from '../components/Alert'
@@ -20,6 +21,7 @@ import ObvPanel from '../components/ObvPanel'
 import Panel from '../components/Panel'
 import RelayTempPanel from '../components/RelayTempPanel'
 import SentimentConclusion from '../components/SentimentConclusion'
+import SentimentNextDay from '../components/SentimentNextDay'
 import VolatilityPanel from '../components/VolatilityPanel'
 import {
   AXIS_LABEL,
@@ -33,6 +35,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtAmount, fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from '../components/ChartFrame'
 
 /**
  * 各读数块的 key（失败信息按它归类，见 `panelErrors`）。
@@ -107,6 +110,7 @@ function axisTooltip(params: unknown): string {
 }
 
 export default function SentimentPage() {
+  const chartTheme = useChartThemeVersion()
   const [history, setHistory] = useState<IndexHistory | null>(null)
   const [sentiment, setSentiment] = useState<Sentiment[]>([])
   const [fearGreed, setFearGreed] = useState<FearGreed | null>(null)
@@ -180,6 +184,7 @@ export default function SentimentPage() {
 
   /** 两市成交额 = 上证指数 + 深证成指，与今日复盘口径一致。 */
   const indexOption = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!history) return {}
     const shortDates = history.dates.map(fmtShortDate)
     const amountSeries = ['000001.SH', '399001.SZ']
@@ -259,9 +264,10 @@ export default function SentimentPage() {
         })),
       ],
     }
-  }, [history])
+  }, [history, chartTheme])
 
   const emotionOption = useMemo<ChartOption>(() => {
+    void chartTheme
     const dates = sentiment.map((item) => fmtShortDate(item.trade_date))
     return {
       grid: { ...GRID, top: 46 },
@@ -329,9 +335,10 @@ export default function SentimentPage() {
         },
       ],
     }
-  }, [sentiment])
+  }, [sentiment, chartTheme])
 
   const ladderOption = useMemo<ChartOption>(() => {
+    void chartTheme
     const dates = sentiment.map((item) => fmtShortDate(item.trade_date))
     return {
       grid: { ...GRID, top: 24 },
@@ -362,15 +369,20 @@ export default function SentimentPage() {
         },
       ],
     }
-  }, [sentiment])
+  }, [sentiment, chartTheme])
 
   const indexDates = history?.dates ?? []
   const emotionDates = sentiment.map((item) => item.trade_date)
 
   const toolbar = (
-    <span className="num hidden text-[13px] text-fg-dim lg:inline">
-      {loading ? '加载中…' : `${indexDates.length} / ${emotionDates.length} 天`}
-    </span>
+    <>
+      <Link to="/data-quality" className="text-[12px] text-accent-ink">
+        查看数据质量
+      </Link>
+      <span className="num hidden text-[13px] text-fg-dim lg:inline">
+        {loading ? '加载中…' : `${indexDates.length} / ${emotionDates.length} 天`}
+      </span>
+    </>
   )
 
   return (
@@ -554,6 +566,10 @@ export default function SentimentPage() {
             </div>
           )}
         </Panel>
+
+        {/* 情绪读数的用途检验：D 日这种情绪下，各类涨停股第二天实际怎么走。
+            只做历史描述性统计，D+1 未到齐时标 PENDING，不画 0% 曲线 */}
+        <SentimentNextDay />
 
         {/* 补一段文字口径说明，避免只看图产生误读 */}
         <div className="panel rise px-4 py-3 text-[13px] leading-relaxed text-fg-dim" style={{ animationDelay: '260ms' }}>

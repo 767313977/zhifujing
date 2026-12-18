@@ -33,7 +33,7 @@ function marketOf(code: string): string {
 const STATUS: Record<LadderBoardStock['status'], { label: string; cls: string }> = {
   up: { label: '涨停', cls: 'bg-up/15 text-up' },
   broken: { label: '炸板', cls: 'bg-ink-700 text-fg-muted' },
-  other: { label: '未晋级', cls: 'bg-ink-800 text-fg-dim' },
+  other: { label: '未晋级', cls: 'bg-ink-800 text-fg-muted' },
 }
 
 /** 左侧「进度」列按档位配色：高档金色强调，首板最常见、弱化处理。 */

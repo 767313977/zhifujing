@@ -15,6 +15,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtNum, fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 短线接力温度面板（0–100，越高越热）：打板生态的冷热。
@@ -27,17 +28,25 @@ import { fmtNum, fmtShortDate } from '../lib/format'
  * 分档阈值（20/40/60/80）**由后端给**（`bands`），这里只把 band 的 `key` 映射到颜色。
  */
 
-/** 五档配色：绿→灰→红，与恐贪同一套「冷绿热红」语义 */
-const BAND_COLOR: Record<string, string> = {
-  frozen: CHART.limitDown,
-  cold: CHART.down,
-  mild: CHART.fgDim,
-  hot: CHART.up,
-  boiling: CHART.limitUp,
-}
-
+/**
+ * 五档配色：绿→灰→红，与恐贪同一套「冷绿热红」语义。
+ * 用 switch 而不是模块级 Record：图表色按主题动态取（见 `chart.ts`）。
+ */
 function bandColor(key: string): string {
-  return BAND_COLOR[key] ?? CHART.fgDim
+  switch (key) {
+    case 'frozen':
+      return CHART.limitDown
+    case 'cold':
+      return CHART.down
+    case 'mild':
+      return CHART.fgDim
+    case 'hot':
+      return CHART.up
+    case 'boiling':
+      return CHART.limitUp
+    default:
+      return CHART.fgDim
+  }
 }
 
 /** 分数落在哪一档。与后端 `level_of` 同一判据：命中第一个「score <= upper」的档 */
@@ -123,9 +132,11 @@ export default function RelayTempPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? null
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0) return {}
     const shortDates = data.dates.map(fmtShortDate)
     return {
@@ -224,7 +235,7 @@ export default function RelayTempPanel({
         },
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || !latest) {
     return (

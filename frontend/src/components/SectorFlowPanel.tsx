@@ -23,6 +23,7 @@ import {
   TOOLTIP,
 } from '../lib/chart'
 import { fmtNum, fmtPct, fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 两个榜单各显示多少条。
@@ -250,6 +251,7 @@ export default function SectorFlowPanel({
   onSelect,
   pageDate,
 }: Props) {
+  const chartTheme = useChartThemeVersion()
   // 后端已按净额降序；这里切两头。**只用有净额的行** —— 净额为空的排不到任何一边，
   // 混进来只会顶掉真实的榜首。
   // 用 useMemo 固定引用：下面两个图表 option 依赖它，引用一变图表就整图重建
@@ -279,11 +281,11 @@ export default function SectorFlowPanel({
     [valid],
   )
   // 缓存 option：否则父组件每次重渲染都会造新对象，EChart(setOption notMerge) 整图重建
-  const inflowOption = useMemo(() => buildOption(inflow, true), [inflow])
-  const outflowOption = useMemo(() => buildOption(outflow, false), [outflow])
+  const inflowOption = useMemo(() => (void chartTheme, buildOption(inflow, true)), [inflow, chartTheme])
+  const outflowOption = useMemo(() => (void chartTheme, buildOption(outflow, false)), [outflow, chartTheme])
   const historyOption = useMemo(
-    () => (history ? buildHistoryOption(history) : null),
-    [history],
+    () => (void chartTheme, history ? buildHistoryOption(history) : null),
+    [history, chartTheme],
   )
   const label = TAXONOMIES.find((item) => item.key === taxonomy)?.label ?? ''
   const empty = !loading && valid.length === 0

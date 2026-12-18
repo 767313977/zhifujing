@@ -21,6 +21,7 @@ import EChart from './EChart'
 import type { ChartOption } from './EChart'
 import Segmented from './Segmented'
 import StockLink from './StockLink'
+import { useChartThemeVersion } from './ChartFrame'
 
 /** 没有数据时的**稳定**空列：每次渲染造新数组会让下面的 memo 全部失效 */
 const NO_COLUMNS: RotationColumn[] = []
@@ -254,6 +255,7 @@ export default function SectorRotationPanel({
   onLadderDays,
   onSelect,
 }: Props) {
+  const chartTheme = useChartThemeVersion()
   /**
    * 鼠标停在哪只板块上。**同一板块在别的列里的格子会一起点亮** ——
    * 轮动看的就是这一条轨迹（比如「芯片」连续五天都在榜上、而「医药」是今天刚上来的）。
@@ -280,8 +282,8 @@ export default function SectorRotationPanel({
   // 新数组，依赖一变 option 照样重建，等于没 memo。
   const ladder = useMemo(() => buildLadder(ladderColumns), [ladderColumns])
   const ladderOption = useMemo(
-    () => buildLadderOption(ladderColumns, ladder, data?.top ?? 10),
-    [ladderColumns, ladder, data?.top],
+    () => (void chartTheme, buildLadderOption(ladderColumns, ladder, data?.top ?? 10)),
+    [ladderColumns, ladder, data?.top, chartTheme],
   )
 
   return (

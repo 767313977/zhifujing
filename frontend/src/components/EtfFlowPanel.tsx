@@ -16,6 +16,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtAmount, fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * ETF 净申赎面板：场内基金的份额是「钱的进出」最直接的证据。
@@ -93,9 +94,11 @@ export default function EtfFlowPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? null
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0) return {}
     const benchmark = data.benchmark
     const shortDates = data.dates.map(fmtShortDate)
@@ -232,7 +235,7 @@ export default function EtfFlowPanel({
           : []),
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || !latest) {
     return (

@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider, RequireAdmin, RequireAuth } from './lib/auth'
+import { StockResearchProvider } from './lib/StockResearchProvider'
 import { WatchlistProvider } from './lib/watchlist'
 
 /**
@@ -14,12 +15,14 @@ import { WatchlistProvider } from './lib/watchlist'
  * 鉴权判定，不能异步。
  */
 const Account = lazy(() => import('./pages/Account'))
+const AfterMarketTerminal = lazy(() => import('./pages/AfterMarketTerminal'))
 const AnomalyPage = lazy(() => import('./pages/Anomaly'))
 const AuctionPage = lazy(() => import('./pages/Auction'))
 const ConvertiblePage = lazy(() => import('./pages/Convertible'))
 const CbDetailPage = lazy(() => import('./pages/CbDetail'))
 const EtfPage = lazy(() => import('./pages/Etf'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const DataQuality = lazy(() => import('./pages/DataQuality'))
 const Funds = lazy(() => import('./pages/Funds'))
 const JournalPage = lazy(() => import('./pages/Journal'))
 const LimitReview = lazy(() => import('./pages/LimitReview'))
@@ -31,6 +34,8 @@ const PlansPage = lazy(() => import('./pages/Plans'))
 const PositionsPage = lazy(() => import('./pages/Positions'))
 const PremarketPage = lazy(() => import('./pages/Premarket'))
 const PoolsPage = lazy(() => import('./pages/Pools'))
+const PostMarketWorkbench = lazy(() => import('./pages/PostMarketWorkbench'))
+const ResearchPage = lazy(() => import('./pages/Research'))
 const Sectors = lazy(() => import('./pages/Sectors'))
 const SentimentPage = lazy(() => import('./pages/Sentiment'))
 const Settings = lazy(() => import('./pages/Settings'))
@@ -39,6 +44,16 @@ const StockDetail = lazy(() => import('./pages/StockDetail'))
 const ValuationPage = lazy(() => import('./pages/Valuation'))
 const WatchlistPage = lazy(() => import('./pages/Watchlist'))
 const Wudao = lazy(() => import('./pages/Wudao'))
+
+/**
+ * E2E 专用：只在 DEV 构建里挂载的「渲染期抛错」fixture（2026-11-15 S6.8 E16）。
+ *
+ * 生产构建里 `import.meta.env.DEV` 为 false，Rollup 会剔除该分支与动态 import，
+ * 因此不会留下可远程触发的故障路由；它只用于在真实浏览器里验证根级 ErrorBoundary。
+ */
+const DevRenderError = import.meta.env.DEV
+  ? lazy(() => import('./e2e/RenderErrorFixture'))
+  : null
 
 /** 页面代码块还没下完时的占位（切页很快，通常一闪而过） */
 function PageFallback() {
@@ -65,14 +80,28 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <WatchlistProvider>
-          <Suspense fallback={<PageFallback />}>
-            <Routes>
+          <StockResearchProvider>
+            <Suspense fallback={<PageFallback />}>
+              <Routes>
               <Route path="/login" element={<Login />} />
+              {/* E2E fixture：仅 DEV 构建存在，生产路由表里没有这一条 */}
+              {DevRenderError !== null && (
+                <Route path="/__e2e/render-error" element={<DevRenderError />} />
+              )}
               <Route
                 path="/"
                 element={
                   <RequireAuth>
                     <Dashboard />
+                  </RequireAuth>
+                }
+              />
+              {/* R5 盘后专业多面板终端：只读收盘历史数据，不引入实时/盘中功能。 */}
+              <Route
+                path="/terminal"
+                element={
+                  <RequireAuth>
+                    <AfterMarketTerminal />
                   </RequireAuth>
                 }
               />
@@ -154,6 +183,23 @@ export default function App() {
                 element={
                   <RequireAuth>
                     <PoolsPage />
+                  </RequireAuth>
+                }
+              />
+              {/* 盘后主线研究工作台（S5-C）：只读聚合，不生成交易信号 */}
+              <Route
+                path="/research/workbench"
+                element={
+                  <RequireAuth>
+                    <PostMarketWorkbench />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/research"
+                element={
+                  <RequireAuth>
+                    <ResearchPage />
                   </RequireAuth>
                 }
               />
@@ -260,6 +306,15 @@ export default function App() {
                   </RequireAdmin>
                 }
               />
+              {/* 盘后数据质量（S4-B）：只读诊断，不补采、不修库 */}
+              <Route
+                path="/data-quality"
+                element={
+                  <RequireAuth>
+                    <DataQuality />
+                  </RequireAuth>
+                }
+              />
               <Route
                 path="/account"
                 element={
@@ -280,7 +335,8 @@ export default function App() {
                 }
               />
             </Routes>
-          </Suspense>
+            </Suspense>
+          </StockResearchProvider>
         </WatchlistProvider>
       </AuthProvider>
     </BrowserRouter>

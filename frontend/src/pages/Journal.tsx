@@ -17,9 +17,11 @@ import Layout from '../components/Layout'
 import Panel from '../components/Panel'
 import SortTh from '../components/SortTh'
 import StockLink from '../components/StockLink'
+import TableCopyActions from '../components/TableCopyActions'
 import { fmtDrawdown, fmtNum, fmtPct, todayLocal, toneOf } from '../lib/format'
 import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
+import type { TableColumn } from '../lib/tableClipboard'
 
 /** 理由来源。与后端 `services/trade_journal.REASON_TYPES` 一一对应。 */
 const REASON_TYPES = [
@@ -209,6 +211,33 @@ const JOURNAL_SORTS: SortSpecs<TradeJournalRow> = {
   holding_days: { value: (row) => row.holding_days },
   note: { value: (row) => row.note, first: 'asc' },
 }
+
+/** 「复制整表」的列口径：与表头同序，股票那一格拆成代码 / 名称两列，不含展开与操作列 */
+const JOURNAL_COPY_COLUMNS: TableColumn<TradeJournalRow>[] = [
+  { label: '买入日', value: (row) => row.entry_date },
+  { label: '代码', value: (row) => row.code },
+  { label: '名称', value: (row) => row.name },
+  { label: '理由', value: (row) => row.reason_label },
+  { label: '情绪', value: (row) => row.sentiment_level },
+  { label: '板块', value: (row) => row.sector },
+  {
+    label: '买入 → 卖出',
+    value: (row) =>
+      row.exit_price == null
+        ? `${row.entry_price} → 持有中`
+        : `${row.entry_price} → ${row.exit_price}`,
+  },
+  {
+    label: '股数 / 金额',
+    value: (row) => (row.shares == null ? null : `${row.shares} / ${row.entry_amount ?? ''}`),
+  },
+  { label: '仓位', value: (row) => row.position_pct },
+  { label: '收益', value: (row) => row.return_pct },
+  { label: '最大回撤', value: (row) => row.max_drawdown_pct },
+  { label: '持有', value: (row) => row.holding_days },
+  { label: '止损', value: (row) => stopText(row).text },
+  { label: '备注', value: (row) => row.note },
+]
 
 /** 一张分组统计表。 */
 function StatsTable({ title, rows }: { title: string; rows: TradeStatsRow[] }) {
@@ -1255,6 +1284,9 @@ export default function JournalPage() {
               {summary && summary.closed > 0
                 ? ` · 已平仓胜率 ${summary.win_rate}% · 平均收益 ${fmtPct(summary.avg_return)}`
                 : ''}
+              {!loading && !rowsError && journalRows.length > 0 && (
+                <TableCopyActions rows={journalRows} columns={JOURNAL_COPY_COLUMNS} className="ml-3" />
+              )}
             </span>
           }
           delay={70}

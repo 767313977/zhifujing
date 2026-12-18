@@ -13,13 +13,20 @@ export default function Segmented<T extends string | number>({
   value,
   items,
   onChange,
+  ariaLabel,
 }: {
   value: T
   items: { key: T; label: string; hint?: string }[]
   onChange: (next: T) => void
+  /** 分组可访问名称（A09）；不传保持原有渲染 */
+  ariaLabel?: string
 }) {
   return (
-    <div role="radiogroup" className="flex items-stretch border border-line">
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className="flex flex-wrap items-stretch border border-line"
+    >
       {items.map((item) => {
         const selected = value === item.key
         return (
@@ -29,9 +36,12 @@ export default function Segmented<T extends string | number>({
             role="radio"
             aria-checked={selected}
             title={item.hint}
-            onClick={() => onChange(item.key)}
+            onClick={() => {
+              // 仅在真实选择变化时触发，重复点击当前项不回调。
+              if (item.key !== value) onChange(item.key)
+            }}
             className={[
-              'px-2 py-[3px] text-[13px] transition-colors',
+              'px-2 py-[3px] text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent',
               selected ? 'bg-ink-700 text-fg' : 'text-fg-muted hover:text-fg',
             ].join(' ')}
           >

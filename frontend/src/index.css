@@ -1,5 +1,11 @@
 @import 'tailwindcss';
 
+/* 深色模式的 `dark:` 变体（2026-12-06 加深色开关）。
+   用 `<html data-theme="dark">` 作为开关，而不是 Tailwind 默认的 `.dark` ——
+   主题脚本要在 React 挂载前就跑（见 index.html），挂 class 与挂 data 属性一样方便，
+   但 data 属性语义更清楚，也方便 CSS 里写 `html[data-theme='dark']`。 */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /* ------------------------------------------------------------------
    设计基调：专业金融终端
    数据优先、弱装饰、强层级、低视疲劳。
@@ -141,6 +147,59 @@
 @layer base {
   html {
     color-scheme: light;
+    /* html 也铺页面底色：否则深色下滚动越界（overscroll）会露出一条白边 */
+    background-color: var(--color-ink-950);
+    /* 固定顶栏高度 52px + 留白：锚点与键盘焦点不被固定栏遮挡 */
+    scroll-padding-top: 64px;
+  }
+
+  /*
+   * 深色主题（2026-12-06 用户要求「加一个深色模式开关」）。
+   *
+   * 只覆盖**颜色令牌**，页面里的语义类名（bg-ink-900 / text-fg / border-line …）
+   * 一处都不用改；图表读不到 CSS 变量，另由 `lib/chart.ts` 按 `data-theme` 取色。
+   *
+   * 底色沿用 2026-09 那版按同花顺截图采样的深色（页面底 #10161a、网格线 #31393f），
+   * 文字三档与涨跌色按深底重新挑过：
+   * | 令牌 | 值 | 对面板底 #151d23 |
+   * | --- | --- | --- |
+   * | fg | #d4dce2 | 12.4:1 |
+   * | fg-muted | #9daab3 | 7.2:1 |
+   * | fg-dim | #85929b | 5.5:1 |
+   * | up / down | #ff7b72 / #3fb950 | 6.6 / 6.5:1 |
+   * | accent | #58a6ff | 6.6:1 |
+   *
+   * 涨跌仍是**红涨绿跌**（与浅色一致）：旧深色版用的是同花顺「红涨青跌」，
+   * 但同一站在两套主题间换语义会误读，这里只调亮度、不改色相。
+   */
+  html[data-theme='dark'] {
+    color-scheme: dark;
+
+    --color-ink-950: #10161a;
+    --color-ink-900: #151d23;
+    --color-ink-850: #1b242b;
+    --color-ink-800: #212b33;
+    --color-ink-700: #28333b;
+    --color-line: #31393f;
+    --color-line-soft: #1e272e;
+
+    --color-fg: #d4dce2;
+    --color-fg-muted: #9daab3;
+    --color-fg-dim: #85929b;
+
+    --color-up: #ff7b72;
+    --color-down: #3fb950;
+    --color-accent: #58a6ff;
+    --color-accent-ink: #79b8ff;
+
+    --color-danger: #f85149;
+    --color-ok: #2ecc8f;
+    /* warn 在深底上要提亮才读得清（#b45309 对深底只有约 2.9:1）；
+       它同时是 RiskGuard 严格模式的实底，那里配深色文字（见组件里的 dark:text-ink-950）。 */
+    --color-warn: #e8a54b;
+    --color-warn-strong: #f0b45a;
+
+    --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5);
   }
 
   body {
@@ -176,6 +235,14 @@
   ::-webkit-scrollbar-thumb:hover {
     /* 比 --color-ink-700（选中态）再深一档，取值跟着浅灰阶走 */
     background: #b3bcc7;
+  }
+
+  /* 深色下滚动条滑块跟着深灰阶走（上面那两档浅灰会变成刺眼的亮条） */
+  html[data-theme='dark'] ::-webkit-scrollbar-thumb {
+    background: #39434d;
+  }
+  html[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+    background: #4c5862;
   }
 }
 
@@ -213,6 +280,9 @@
     background-color: var(--color-ink-900);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-sm);
+    /* A08：面板作为 grid 子项时允许收缩，避免长原因码/宽表顶破窄屏 */
+    min-width: 0;
+    scroll-margin-top: 64px;
   }
 
   /* 页头（规范 v1 §4.2）：h-9（36px）+ bg-ink-850。
@@ -288,6 +358,10 @@
   }
   .grid-table tbody tr:hover td {
     background-color: var(--color-ink-850);
+  }
+  /* A14：浅色悬停底上跌色对比度不足（4.43:1），悬停时局部加深文字，不改行情数值 */
+  html:not([data-theme='dark']) .grid-table tbody tr:hover .text-down {
+    color: #097a51;
   }
 
   /* 窄屏（< xl = 1280）把单元格左右内边距 10px → 6px。
@@ -442,5 +516,74 @@
     background-size: 200% 100%;
     border-radius: 2px;
     animation: skeleton-sweep 1.6s linear infinite;
+  }
+}
+
+/* ------------------------------------------------------------------
+   R2 金融终端视觉收口（仅展示层；不改任何数据、字段、排序或取数）
+   1) 面板标题左侧细强调条 + 报头更清晰的层级
+   2) 表头加重一档、悬停行首列定位条，长表扫读更稳
+   3) 深色主题面板边线与表头底更清楚
+   4) 统一键盘焦点环，窄屏标题内边距收敛
+------------------------------------------------------------------ */
+@layer components {
+  .panel {
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--color-line) 45%, transparent);
+  }
+  .panel-title {
+    padding-left: 1rem;
+    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--color-accent) 72%, transparent);
+  }
+  .grid-table thead th {
+    font-weight: 500;
+    background-color: color-mix(in srgb, var(--color-ink-850) 82%, var(--color-ink-900));
+  }
+  .grid-table tbody tr:hover td:first-child {
+    box-shadow: inset 2px 0 0 var(--color-accent);
+  }
+  html[data-theme='dark'] .panel {
+    border-color: #2a353d;
+  }
+  html[data-theme='dark'] .grid-table thead th {
+    background-color: #1a232a;
+  }
+  @media (width < 640px) {
+    .panel-title {
+      padding-inline: 0.875rem 0.75rem;
+    }
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* A15：用户要求减少动态效果时，移除浮现（rise）、擦除（wipe）、呼吸（pulse-soft）
+   与骨架扫光，取消延迟；内容始终保持可见，不依赖动画结束才显示。 */
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .wipe,
+  .pulse-soft,
+  .skeleton {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    background-position: 0 0 !important;
+  }
+  .rise {
+    animation-delay: 0ms !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

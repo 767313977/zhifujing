@@ -2,6 +2,8 @@ import type {
   AdminStatus,
   AdvanceDecline,
   AnomalyMap,
+  AuctionAnomaly,
+  AuctionAnomalyQuery,
   AuctionBoards,
   AuctionList,
   AuctionQuery,
@@ -46,6 +48,8 @@ import type {
   LimitPool,
   LimitThemes,
   LhbItem,
+  LhbSeatDetail,
+  LhbSeatHistory,
   MarginTemp,
   MarketOverview,
   Me,
@@ -54,6 +58,10 @@ import type {
   Northbound,
   Obv,
   PoolType,
+  QualityOverview,
+  QualityTimeline,
+  SectorResonance,
+  Workbench,
   PatternCount,
   PatternHitsPage,
   PatternMeta,
@@ -72,6 +80,8 @@ import type {
   PositionOut,
   PositionRow,
   PremarketSummary,
+  PromotionFunnel,
+  PromotionFunnelDates,
   PromotionSeries,
   RelayTemp,
   ReviewNote,
@@ -97,16 +107,21 @@ import type {
   SectorRotation,
   SectorSeries,
   SectorTaxonomy,
+  ThemeSearch,
   Sentiment,
+  SentimentNextDay,
+  SentimentNextDayQuery,
   JournalReasonSuggestion,
   AnalysisSnapshot,
   StockAnalysis,
   StockDailyRow,
   StockDde,
+  StockLimitRecord,
   StockNews,
   StockNotices,
   StockProfile,
   StockReports,
+  StockResearchContext,
   StockThemes,
   StockUnlocks,
   TradeJournalIn,
@@ -123,6 +138,10 @@ import type {
   ValuationSummary,
   Volatility,
   WatchlistRow,
+  ResearchTrendOut,
+  ResearchLowStartOut,
+  ResearchSectorOut,
+  ResearchStrategy,
 } from './types'
 
 const BASE = '/api'
@@ -364,6 +383,83 @@ export const api = {
   sentimentSeries: (days = 60) =>
     request<Sentiment[]>(`/market/sentiment?days=${days}`),
 
+  /**
+   * 情绪环境 × 次日表现（S1-B）：D 日分组 → D+1 实际日线。
+   * 只读本地库；D+1 未到齐的日期由后端标 PENDING，`avg_pct` 为 null（不是 0）。
+   */
+  sentimentNextDay: (options: SentimentNextDayQuery = {}) => {
+    const q = new URLSearchParams()
+    q.set('days', String(options.days ?? 60))
+    if (options.group) q.set('group', options.group)
+    if (options.metric) q.set('metric', options.metric)
+    if (options.includePending != null) {
+      q.set('include_pending', options.includePending ? 'true' : 'false')
+    }
+    if (options.date) q.set('date', options.date)
+    return request<SentimentNextDay>(`/sentiment/next-day?${q.toString()}`)
+  },
+
+  /**
+   * S4-C：板块主线共振（只读本地库，会员成员 × 连板梯队 × D+1 描述统计）。
+   * AND 缺板块 → UNVERIFIABLE；D+1 未到齐 → PENDING（不写 0%）。
+   */
+  sectorResonance: (params: {
+    sectorCodes: string[]
+    mode?: 'AND' | 'OR'
+    market?: 'all' | 'sh' | 'sz' | 'bj'
+    date?: string | null
+    limit?: number
+    offset?: number
+  }) => {
+    const q = new URLSearchParams()
+    q.set('sector_codes', params.sectorCodes.join(','))
+    q.set('mode', params.mode ?? 'AND')
+    q.set('market', params.market ?? 'all')
+    q.set('limit', String(params.limit ?? 100))
+    q.set('offset', String(params.offset ?? 0))
+    if (params.date) q.set('date', params.date)
+    return request<SectorResonance>(`/sectors/resonance?${q.toString()}`)
+  },
+
+  /**
+   * S4-B：盘后数据可信度控制台（只读诊断）。
+   * 不补采、不修库；缺口原因见每个 item 的 `reason_codes`。
+   */
+  qualityOverview: (date?: string | null, days = 30) => {
+    const q = new URLSearchParams()
+    q.set('days', String(days))
+    if (date) q.set('date', date)
+    return request<QualityOverview>(`/quality/overview?${q.toString()}`)
+  },
+
+  qualityTimeline: (source: string, days = 120) =>
+    request<QualityTimeline>(
+      `/quality/timeline?source=${encodeURIComponent(source)}&days=${days}`,
+    ),
+
+  // 盘后主线研究工作台（S5-C）：只读聚合，不触发采集
+  workbench: (params: {
+    date?: string | null
+    sectorCodes?: string | null
+    mode?: string
+    market?: string
+    view?: string
+    limit?: number
+    offset?: number
+    stock?: string | null
+  }) => {
+    const q = new URLSearchParams()
+    if (params.date) q.set('date', params.date)
+    if (params.sectorCodes) q.set('sector_codes', params.sectorCodes)
+    q.set('mode', params.mode ?? 'AND')
+    q.set('market', params.market ?? 'all')
+    q.set('view', params.view ?? 'overview')
+    q.set('limit', String(params.limit ?? 50))
+    q.set('offset', String(params.offset ?? 0))
+    if (params.stock) q.set('stock', params.stock)
+    return request<Workbench>(`/research/workbench?${q.toString()}`)
+  },
+
   // 上限 250（后端 le=250）。不传就只有 60 天，日期下拉能往回翻多远全看这个值
   dates: (days = 250) => request<string[]>(`/market/dates?days=${days}`),
 
@@ -416,6 +512,18 @@ export const api = {
 
   lhb: (date?: string | null) => request<LhbItem[]>(withDate('/lhb', date)),
 
+  /** 某只票某日的买卖前五席位（本地已采集的明细，不触发外部请求） */
+  lhbSeats: (date: string, code: string) =>
+    request<LhbSeatDetail>(
+      `/lhb/seats?date=${encodeURIComponent(date)}&code=${encodeURIComponent(code)}`,
+    ),
+
+  /** 按营业部名反查近期上榜过的个股 */
+  lhbSeatHistory: (seatName: string, days = 90) =>
+    request<LhbSeatHistory>(
+      `/lhb/seats/history?seat_name=${encodeURIComponent(seatName)}&days=${days}`,
+    ),
+
   sectorRanking: (taxonomy: SectorTaxonomy, date?: string | null) =>
     request<SectorRanking>(
       withDate(`/sectors/ranking?taxonomy=${taxonomy}`, date),
@@ -438,6 +546,30 @@ export const api = {
     request<SectorMembers>(
       withDate(`/sectors/members?code=${encodeURIComponent(code)}`, date),
     ),
+
+  /**
+   * 题材 AND / OR 交叉检索（只读本地成员快照）。
+   *
+   * `asOf` 缺省表示用最近一个快照日；显式传日期时后端只向过去解析，
+   * 不会拿未来快照顶替，`is_exact_date` 会说明是否精确命中。
+   */
+  themeSearch: (params: {
+    sectorCodes: string[]
+    mode: 'AND' | 'OR'
+    market: 'all' | 'sh' | 'sz' | 'bj'
+    asOf?: string | null
+    limit?: number
+    offset?: number
+  }) => {
+    const query = new URLSearchParams()
+    query.set('sector_codes', params.sectorCodes.join(','))
+    query.set('mode', params.mode)
+    query.set('market', params.market)
+    if (params.asOf) query.set('as_of', params.asOf)
+    query.set('limit', String(params.limit ?? 100))
+    query.set('offset', String(params.offset ?? 0))
+    return request<ThemeSearch>(`/sectors/theme-search?${query.toString()}`)
+  },
 
   sectorHeat: (date?: string | null) => request<SectorHeat>(withDate('/sectors/heat', date)),
 
@@ -530,6 +662,29 @@ export const api = {
     request<PromotionSeries>(`/limit/promotion?days=${days}`),
 
   /**
+   * 晋级漏斗：昨日各连板档 → 今日「晋级 / 炸板 / 失败 / 不可验证」。
+   *
+   * 与 `promotion` 的区别：旧接口只给 promoted/base；这里把质量证据单独拆开，
+   * `legacy_rate` 与 `verified_rate` 是两个字段，不能混用。
+   */
+  promotionFunnel: (
+    date?: string | null,
+    levels = '1,2,3,4',
+    includeStocks = true,
+  ) =>
+    request<PromotionFunnel>(
+      withDate(
+        `/limit/promotion-funnel?levels=${encodeURIComponent(levels)}` +
+          `&include_stocks=${includeStocks ? 'true' : 'false'}`,
+        date,
+      ),
+    ),
+
+  /** 漏斗可用日期摘要（不携带逐券行）。 */
+  promotionFunnelDates: (days = 255) =>
+    request<PromotionFunnelDates>(`/limit/promotion-funnel/dates?days=${days}`),
+
+  /**
    * 涨停股票池：按**昨日**连板档分组，看每一档今天晋级 / 失败的情况。
    *
    * 与 `limitPool` 的分工：那个答「今天涨停的是谁」，这个答「昨天那批票今天怎么样了」——
@@ -569,6 +724,20 @@ export const api = {
    */
   auctionBoards: (date?: string | null, limit = 20) =>
     request<AuctionBoards>(withDate(`/auction/boards?limit=${limit}`, date)),
+
+  /**
+   * 竞价异动：昨日涨停 / 炸板 / 断板与全部竞价记录的 9:25→9:31 表现。
+   * 只读本地库；缺 0926 或 0931 时对应字段为 null，不用 0 代替。
+   */
+  auctionAnomaly: (options: AuctionAnomalyQuery = {}) => {
+    const q = new URLSearchParams()
+    if (options.date) q.set('date', options.date)
+    if (options.group) q.set('group', options.group)
+    if (options.sort) q.set('sort', options.sort)
+    if (options.order) q.set('order', options.order)
+    if (options.limit != null) q.set('limit', String(options.limit))
+    return request<AuctionAnomaly>(`/auction/anomaly?${q.toString()}`)
+  },
 
   /**
    * 个股异动图谱：最近 `days` 个交易日里的涨停 / 涨停炸板 / 中大阳线异动，
@@ -647,13 +816,37 @@ export const api = {
     request<StockThemes>(`/stock/${encodeURIComponent(code)}/themes`),
 
   /**
+   * S3-C：个股在观察日的「已知 / 未知 / D+1 后验」依据（只读本地库）。
+   * `asOf` 缺省时后端用最近交易日；非交易日会 400。
+   */
+  stockResearchContext: (code: string, asOf?: string | null) => {
+    const path = `/stock/${encodeURIComponent(code)}/research-context`
+    // 后端参数名是 `as_of`，不能用通用的 `withDate`（它拼的是 `date=`）
+    return request<StockResearchContext>(
+      asOf ? `${path}?as_of=${encodeURIComponent(asOf)}` : path,
+    )
+  },
+
+  /**
    * 个股的 **DDE 与主力净流入**（iFinD 口径，日频，单位元）。
    *
    * `days` 是「最近 N 个交易日」（后端 5~100，默认 60）。这两个指标只有 iFinD 有；
    * 库里没有最近交易日的数据时后端会**现取一次**（花 1 次配额），之后读库。
    */
-  stockDde: (code: string, days = 60) =>
-    request<StockDde>(`/stock/${encodeURIComponent(code)}/dde?days=${days}`),
+  stockDde: (code: string, days = 60, live = true) =>
+    request<StockDde>(
+      `/stock/${encodeURIComponent(code)}/dde?days=${days}${live ? '' : '&live=0'}`,
+    ),
+
+  /** 个股最近的涨停 / 炸板记录（只读本地 limit_pool，不补数）。 */
+  stockLimitHistory: (code: string, limit = 60) =>
+    request<StockLimitRecord[]>(
+      `/stock/${encodeURIComponent(code)}/limit-history?limit=${limit}`,
+    ),
+
+  /** 个股最近的龙虎榜记录（只读本地 lhb）。 */
+  stockLhb: (code: string, limit = 60) =>
+    request<LhbItem[]>(`/stock/${encodeURIComponent(code)}/lhb?limit=${limit}`),
 
   /**
    * 个股筹码分布（CYQ）：获利比例 / 平均成本 / 70% 与 90% 成本区间 / 筹码峰。
@@ -1005,7 +1198,13 @@ export const api = {
   /**
    * 全 A 涨跌分布（区间家数 + 平均/中位数）。缺省 = 库里最新交易日。
    */
-  advanceDecline: () => request<AdvanceDecline>('/market/advance-decline'),
+  // 后端支持 trade_date 参数（缺省=最新个股日线日）；R5 盘后终端按复盘日传入，避免历史回放混用最新快照。
+  advanceDecline: (date?: string | null) =>
+    request<AdvanceDecline>(
+      date
+        ? `/market/advance-decline?trade_date=${encodeURIComponent(date)}`
+        : '/market/advance-decline',
+    ),
 
   /**
    * 首板次日验证：参数与首板候选**完全一致**（后端就是调同一份实现），所以页面上的
@@ -1437,4 +1636,59 @@ export const api = {
     }),
 
   riskStatus: () => request<RiskStatus>('/risk/status'),
+}
+
+/** P0.2 研究接口：只读；研究指标 ≠ 已验证策略。 */
+export const researchApi = {
+  meta: () => request<Record<string, ResearchStrategy>>('/research/meta'),
+
+  trend: (params: {
+    date?: string | null
+    minRps60?: number
+    minTrendDays?: number
+    limit?: number
+    excludeSt?: boolean
+    excludeBse?: boolean
+  } = {}) => {
+    const q = new URLSearchParams()
+    if (params.date) q.set('date', params.date)
+    q.set('min_rps60', String(params.minRps60 ?? 60))
+    q.set('min_trend_days', String(params.minTrendDays ?? 5))
+    q.set('limit', String(params.limit ?? 100))
+    q.set('exclude_st', String(params.excludeSt ?? true))
+    q.set('exclude_bse', String(params.excludeBse ?? true))
+    return request<ResearchTrendOut>(`/research/trend?${q.toString()}`)
+  },
+
+  lowStart: (params: {
+    date?: string | null
+    limit?: number
+    maxPosition?: number
+    minPlatformDays?: number
+    maxPlatformHeight?: number
+    maxVolContraction?: number
+  } = {}) => {
+    const q = new URLSearchParams()
+    if (params.date) q.set('date', params.date)
+    q.set('limit', String(params.limit ?? 100))
+    q.set('max_position', String(params.maxPosition ?? 40))
+    q.set('min_platform_days', String(params.minPlatformDays ?? 15))
+    q.set('max_platform_height', String(params.maxPlatformHeight ?? 18))
+    q.set('max_vol_contraction', String(params.maxVolContraction ?? 0.9))
+    return request<ResearchLowStartOut>(`/research/low-start?${q.toString()}`)
+  },
+
+  sectorState: (params: {
+    date?: string | null
+    taxonomy?: string
+    limit?: number
+    allowFallback?: boolean
+  } = {}) => {
+    const q = new URLSearchParams()
+    if (params.date) q.set('date', params.date)
+    q.set('taxonomy', params.taxonomy ?? 'kph_selected')
+    q.set('limit', String(params.limit ?? 100))
+    q.set('allow_fallback', String(params.allowFallback ?? true))
+    return request<ResearchSectorOut>(`/research/sector-state?${q.toString()}`)
+  },
 }

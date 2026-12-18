@@ -643,6 +643,7 @@ const TASK_IMPACT: Record<string, string> = {
   sentiment: '首页情绪温度 / 情绪周期',
   reasons: '涨停复盘「涨停原因」',
   lhb: '资金面龙虎榜 / 个股页龙虎榜',
+  lhb_seats: '首页龙虎榜「席位」展开（买卖前五营业部）',
   lhb_institution: '资金面机构席位',
   etf: 'ETF 页 / 资金面 ETF 申赎',
   board_ranking: '板块题材排行',

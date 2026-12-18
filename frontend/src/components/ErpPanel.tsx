@@ -15,6 +15,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtNum, fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * ERP 股债性价比面板：沪深300 盈利收益率（100/PE-TTM）− 10Y 国债收益率。
@@ -69,9 +70,11 @@ export default function ErpPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? null
 
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0) return {}
     const shortDates = data.dates.map(fmtShortDate)
     return {
@@ -187,7 +190,7 @@ export default function ErpPanel({
         },
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || !latest) {
     return (

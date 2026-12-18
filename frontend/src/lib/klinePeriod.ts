@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '../api/client'
-import type { FqMode, KPeriod } from '../api/types'
+import type { FqMode, KPeriod, StockDailyRow } from '../api/types'
 import { dailyBars } from './klineBars'
 import type { KLineBar } from '../components/KLineChart'
 import { hasLongHistory, markLongHistory, markSynced } from './stockNav'
@@ -82,6 +82,103 @@ const LONG_SYNC_DAYS = 500
 const longSyncInFlight = new Map<string, Promise<void>>()
 
 /**
+ * R5.1 只读终端（readonly=true）专用：
+ * - 不触发自动补历史 POST `/stock/{code}/sync`，只使用既有日线接口返回；
+ * - 对同一 code/period/fq/vol 的在途请求与短时间内结果去重，避免快速切换复用重复请求。
+ * 默认 readonly=false，旧页面行为完全不变。
+ *
+ * R5.2 生命周期收紧（仅 readonly 分支）：
+ * - 缓存有界（最多 READONLY_CACHE_MAX_ENTRIES 条）并在读写时淘汰过期项；
+ * - 显式 reload 会先删除该 key 的旧缓存再重新取数（不绕过仍在途的同一有效请求）；
+ * - 会话 key 变化会清空缓存/在途表并递增代次，旧会话迟到的响应不得写入新会话缓存。
+ */
+interface ReadonlyCacheEntry {
+  at: number
+  rows: StockDailyRow[]
+}
+const readonlyRowsCache = new Map<string, ReadonlyCacheEntry>()
+const readonlyRowsInFlight = new Map<string, Promise<StockDailyRow[]>>()
+const READONLY_CACHE_TTL_MS = 30_000
+const READONLY_CACHE_MAX_ENTRIES = 64
+let readonlySessionKey: string | null = null
+let readonlySessionGen = 0
+
+function pruneReadonlyCache(now = Date.now()): void {
+  for (const [key, entry] of readonlyRowsCache) {
+    if (now - entry.at >= READONLY_CACHE_TTL_MS) readonlyRowsCache.delete(key)
+  }
+  while (readonlyRowsCache.size > READONLY_CACHE_MAX_ENTRIES) {
+    const oldest = readonlyRowsCache.keys().next().value
+    if (typeof oldest !== 'string') break
+    readonlyRowsCache.delete(oldest)
+  }
+}
+
+function readReadonlyCache(key: string): StockDailyRow[] | null {
+  const entry = readonlyRowsCache.get(key)
+  if (!entry) return null
+  if (Date.now() - entry.at >= READONLY_CACHE_TTL_MS) {
+    readonlyRowsCache.delete(key)
+    return null
+  }
+  // 命中时把该 key 移到 Map 末尾（最近使用）
+  readonlyRowsCache.delete(key)
+  readonlyRowsCache.set(key, entry)
+  return entry.rows
+}
+
+function writeReadonlyCache(key: string, rows: StockDailyRow[], sessionAtStart: number): void {
+  // 会话已切换：旧请求不能把结果写进新会话的缓存
+  if (sessionAtStart !== readonlySessionGen) return
+  const now = Date.now()
+  pruneReadonlyCache(now)
+  readonlyRowsCache.delete(key)
+  readonlyRowsCache.set(key, { at: now, rows })
+  pruneReadonlyCache(now)
+}
+
+function deleteReadonlyCacheEntry(key: string): void {
+  readonlyRowsCache.delete(key)
+}
+
+/** 按登录身份/会话切换只读终端缓存作用域；作用域变化即清空旧缓存与在途表。 */
+export function setReadonlyKlineSession(key: string | undefined): void {
+  if (key === undefined || key === readonlySessionKey) return
+  readonlySessionKey = key
+  readonlySessionGen += 1
+  readonlyRowsCache.clear()
+  readonlyRowsInFlight.clear()
+}
+
+/**
+ * 结束当前只读终端会话（logout / 终端离场）：
+ * 清空缓存与在途表并递增会话代次，使旧会话迟到的响应不得写入新会话；
+ * 同账户短时间内重新登录会获得新会话代次，不会命中旧缓存。不影响 readonly=false 旧页面。
+ */
+export function clearReadonlyKlineSession(): void {
+  readonlyRowsCache.clear()
+  readonlyRowsInFlight.clear()
+  readonlySessionKey = null
+  readonlySessionGen += 1
+}
+
+/** 测试隔离用：清空只读终端的 K 线请求缓存与在途表（不影响产品逻辑）。 */
+export function resetReadonlyKlineCache(): void {
+  clearReadonlyKlineSession()
+}
+
+/** 只读缓存诊断（容量/在途计数）；供测试与长时稳定性证据读取，不改变产品行为。 */
+export function readonlyKlineCacheStats(): { size: number; maxEntries: number; ttlMs: number; inFlight: number } {
+  pruneReadonlyCache()
+  return {
+    size: readonlyRowsCache.size,
+    maxEntries: READONLY_CACHE_MAX_ENTRIES,
+    ttlMs: READONLY_CACHE_TTL_MS,
+    inFlight: readonlyRowsInFlight.size,
+  }
+}
+
+/**
  * 确保这只票补过长历史；已有同代码请求在途就**复用同一个 Promise**。
  * 成功才写两个「已补」标记（失败允许下次再试，见 stockNav 的说明）。
  */
@@ -139,7 +236,15 @@ export interface KLineState {
  *   初始档位是**向前复权 + 成交量复权**（2026-09-26 用户要求：打开任何一只票都按
  *   复权口径看，不复权那档留着自己切）。
  */
-export function useKLine(code: string, { fq: fixedFq }: { fq?: FqMode } = {}): KLineState {
+export function useKLine(
+  code: string,
+  {
+    fq: fixedFq,
+    readonly = false,
+    strictLoading = false,
+    sessionKey,
+  }: { fq?: FqMode; readonly?: boolean; strictLoading?: boolean; sessionKey?: string } = {},
+): KLineState {
   const [view, setView] = useState<KView>('day')
   const [fq, setFq] = useState<FqMode>('qfq')
   const [volAdjust, setVolAdjust] = useState(true)
@@ -150,12 +255,20 @@ export function useKLine(code: string, { fq: fixedFq }: { fq?: FqMode } = {}): K
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [nonce, setNonce] = useState(0)
-  const reload = useCallback(() => setNonce((value) => value + 1), [])
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
 
   // 固定模式下一切以传入值为准。成交量复权只对复权序列有意义：不复权时比例恒为 1，
   // 开关等于没开，所以那边直接按 false 发请求，省掉一次无意义的重取
   const mode = fixedFq ?? fq
   const vol = fixedFq ? false : volAdjust
+  const requestKey = `${code}|${view}|${mode}|${vol ? 1 : 0}`
+  const requestIdentity = `${requestKey}|${nonce}|${sessionKey ?? ''}`
+  const reload = useCallback(() => {
+    // 显式刷新：先失效当前 key 的旧缓存结果，再触发 effect 重新取数。
+    // 仍在途的同一有效请求保留，effect 可复用它（不会因为刷新而无谓并发）。
+    if (readonly) deleteReadonlyCacheEntry(requestKey)
+    setNonce((value) => value + 1)
+  }, [readonly, requestKey])
 
   useEffect(() => {
     if (!code) {
@@ -165,19 +278,51 @@ export function useKLine(code: string, { fq: fixedFq }: { fq?: FqMode } = {}): K
       setLoading(false)
       setSyncing(false)
       setError(null)
+      setLoadedKey(null)
       return
     }
+    if (readonly) setReadonlyKlineSession(sessionKey)
+    const sessionAtStart = readonlySessionGen
     let stale = false
+    const currentKey = `${code}|${view}|${mode}|${vol ? 1 : 0}`
+    const currentIdentity = `${currentKey}|${nonce}|${sessionKey ?? ''}`
     setLoading(true)
     setError(null)
     ;(async () => {
       try {
         const query = { days: VIEW_DAYS[view], fq: mode, volAdjust: vol, period: view }
-        let rows = await api.stockDaily(code, query)
+        let rows: StockDailyRow[]
+        const cachedRows = readonly ? readReadonlyCache(currentKey) : null
+        if (cachedRows) {
+          rows = cachedRows
+        } else {
+          let task: Promise<StockDailyRow[]>
+          if (readonly) {
+            const inflight = readonlyRowsInFlight.get(currentKey)
+            if (inflight) {
+              task = inflight
+            } else {
+              task = api.stockDaily(code, query)
+              readonlyRowsInFlight.set(currentKey, task)
+              task
+                .then((value) => {
+                  writeReadonlyCache(currentKey, value, sessionAtStart)
+                })
+                .catch(() => undefined)
+                .finally(() => {
+                  if (readonlyRowsInFlight.get(currentKey) === task) readonlyRowsInFlight.delete(currentKey)
+                })
+            }
+          } else {
+            task = api.stockDaily(code, query)
+          }
+          rows = await task
+        }
         // 周/月 K：本地只有 250 天，画出来的周线才 50 根、月线 12 根。
         // 不足 2 年就按需补一次（一只票约 11 次 iFinD 调用，落库后走缓存，
         // 本会话不再重复）—— 这是「取数窗口」之外唯一会花配额的地方。
-        if (view !== 'day' && spanDays(rows) < LONG_SPAN_DAYS && !hasLongHistory(code)) {
+        // R5.1：只读终端跳过该自动补历史（禁止在只读研究流发出 POST /sync）。
+        if (!readonly && view !== 'day' && spanDays(rows) < LONG_SPAN_DAYS && !hasLongHistory(code)) {
           setSyncing(true)
           try {
             // 复用同一个在途 Promise：快速切周/月只发一次 POST（见 ensureLongHistory）
@@ -195,16 +340,20 @@ export function useKLine(code: string, { fq: fixedFq }: { fq?: FqMode } = {}): K
           }
         }
         // 周/月的横轴带上年份：2 年的跨度里 `09-30` 会撞上两个
-        if (!stale) setBars(dailyBars(rows, { withYear: view !== 'day' }))
+        if (!stale && (!readonly || sessionAtStart === readonlySessionGen)) {
+          setBars(dailyBars(rows, { withYear: view !== 'day' }))
+          setLoadedKey(currentIdentity)
+        }
       } catch (err) {
         // 连第一次日线都没取到：这时确实没有数据可画，才置空并显示报错。
         // 404 = 这只票/这个交易日没有日线（后端语义），按空态处理，不显示成接口故障
-        if (!stale) {
+        if (!stale && (!readonly || sessionAtStart === readonlySessionGen)) {
           setBars([])
           setError(err instanceof ApiError && err.status === 404 ? null : (err as Error).message)
+          setLoadedKey(currentIdentity)
         }
       } finally {
-        if (!stale) {
+        if (!stale && (!readonly || sessionAtStart === readonlySessionGen)) {
           setLoading(false)
           setSyncing(false)
         }
@@ -213,8 +362,9 @@ export function useKLine(code: string, { fq: fixedFq }: { fq?: FqMode } = {}): K
     return () => {
       stale = true
     }
-  }, [code, view, mode, vol, nonce])
+  }, [code, view, mode, vol, nonce, readonly, sessionKey])
 
+  const pending = strictLoading && code !== '' && loadedKey !== requestIdentity
   return {
     view,
     setView,
@@ -223,8 +373,8 @@ export function useKLine(code: string, { fq: fixedFq }: { fq?: FqMode } = {}): K
     setFq,
     volAdjust: vol,
     setVolAdjust,
-    bars,
-    loading,
+    bars: pending ? [] : bars,
+    loading: loading || pending,
     syncing,
     error,
     reload,

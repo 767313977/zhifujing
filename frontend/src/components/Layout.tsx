@@ -1,8 +1,10 @@
-import type { ReactNode, Ref } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/authContext'
+import { useTheme } from '../lib/themeContext'
 import Footer from './Footer'
+import StockResearchHost from './StockResearchHost'
 import UserMenu from './UserMenu'
 
 interface NavItem {
@@ -19,6 +21,8 @@ interface NavItem {
  * 其余入口按领域收进 `GROUPS`，**一个都没删**，URL 与书签全部不变。
  */
 const PINNED: NavItem[] = [
+  // R5：盘后专业多面板终端（独立工作区，不替换经典页面）。
+  { to: '/terminal', label: '盘后终端', end: true },
   { to: '/', label: '今日复盘', end: true },
   // 盘前 / 开盘（FEAT-PREMARKET，2026-10-31）：服务 9:15–10:00 的短线习惯，
   // 纯读库（昨日涨停今开 + 悟道名单 + 自选），不做分时盯盘。
@@ -50,6 +54,7 @@ const GROUPS: { key: string; label: string; items: NavItem[] }[] = [
       { to: '/auction', label: '竞价强度' },
       { to: '/funds', label: '资金面' },
       { to: '/valuation', label: '估值分位' },
+      { to: '/data-quality', label: '数据质量' },
     ],
   },
   {
@@ -57,6 +62,8 @@ const GROUPS: { key: string; label: string; items: NavItem[] }[] = [
     label: '选股',
     items: [
       { to: '/pools', label: '选股池' },
+      { to: '/research/workbench', label: '研究工作台' },
+      { to: '/research', label: '研究', end: true },
       { to: '/patterns/track', label: '胜率跟踪' },
       { to: '/cb', label: '可转债' },
       { to: '/etf', label: 'ETF' },
@@ -156,16 +163,68 @@ function GroupEntry({
 }) {
   const { pathname } = useLocation()
   const active = group.items.some((item) => isActivePath(pathname, item))
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  // 菜单打开后把焦点移入第一项；关闭/换页由 Layout 统一收起。
+  useEffect(() => {
+    if (!open) return
+    const first = menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')
+    first?.focus()
+  }, [open])
+
+  const closeAndFocus = () => {
+    onToggle()
+    buttonRef.current?.focus()
+  }
+
+  const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+    )
+    if (!items.length) return
+    const current = items.indexOf(document.activeElement as HTMLElement)
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      items[(current + 1 + items.length) % items.length].focus()
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      items[(current - 1 + items.length) % items.length].focus()
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      items[0].focus()
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      items[items.length - 1].focus()
+    } else if (event.key === 'Escape' || event.key === 'Tab') {
+      event.preventDefault()
+      closeAndFocus()
+    }
+  }
+
+  const onButtonKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      if (!open) onToggle()
+      else menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    } else if (event.key === 'Escape' && open) {
+      event.preventDefault()
+      onToggle()
+    }
+  }
+
   return (
     <div className="relative flex items-stretch">
       <button
+        ref={buttonRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={`nav-group-${group.key}`}
         onClick={onToggle}
+        onKeyDown={onButtonKeyDown}
         className={[
-          'relative flex items-center gap-1 px-3 text-[13px] whitespace-nowrap transition-colors',
+          'relative flex items-center gap-1 px-3 text-[13px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent',
           // 与固定项同一档（14px / 8px），两排按钮的视觉重量必须一致
           'lg:px-2 lg:text-[14px]',
           active || open ? 'text-fg' : 'text-fg-muted hover:text-fg',
@@ -184,9 +243,11 @@ function GroupEntry({
       </button>
       {open && (
         <div
+          ref={menuRef}
           id={`nav-group-${group.key}`}
           role="menu"
           aria-label={`${group.label}菜单`}
+          onKeyDown={onMenuKeyDown}
           className="absolute left-0 top-full z-30 mt-0.5 min-w-[132px] border border-line bg-ink-900 py-1 rounded-sm shadow-pop"
         >
           {group.items.map((item) => (
@@ -199,7 +260,7 @@ function GroupEntry({
                 [
                   // 当前项：浅蓝底 + 左侧 2px 竖条 + 加粗（规范 v1，2026-11-01 复查后补）。
                   // `border-l-2` 两种状态都写，切换时文字不会被 2px 推一下。
-                  'block border-l-2 px-3 py-1.5 text-[13px] whitespace-nowrap transition-colors',
+                  'block border-l-2 px-3 py-1.5 text-[13px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent',
                   isActive
                     ? 'border-accent bg-accent/[0.08] font-semibold text-accent'
                     : 'border-transparent text-fg-muted hover:bg-ink-850 hover:text-fg',
@@ -236,19 +297,71 @@ function DrawerLink({ item, itemRef }: { item: NavItem; itemRef?: Ref<HTMLAnchor
   )
 }
 
+/**
+ * 深色 / 浅色开关（2026-12-06）。
+ *
+ * 放在账号区左侧、**不随工具栏横滑**：它是一个全局显示偏好，任何时候都要能点到。
+ * 图标用内联 SVG（站点零图标依赖），`aria-pressed` 表达当前是否为深色。
+ */
+function ThemeToggle() {
+  const { theme, toggle } = useTheme()
+  const dark = theme === 'dark'
+  const label = dark ? '切换到浅色模式' : '切换到深色模式'
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={label}
+      aria-pressed={dark}
+      title={label}
+      className="flex h-9 w-9 shrink-0 items-center justify-center border border-line text-fg-muted transition-colors hover:border-fg-dim hover:text-fg"
+    >
+      {dark ? (
+        /* 太阳：当前是深色，点它切回浅色 */
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden fill="none">
+          <circle cx="10" cy="10" r="3.4" stroke="currentColor" strokeWidth="1.4" />
+          <path
+            d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M15.7 4.3l-1.4 1.4M5.7 14.3l-1.4 1.4"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="square"
+          />
+        </svg>
+      ) : (
+        /* 月亮：当前是浅色，点它切到深色 */
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden fill="none">
+          <path
+            d="M16 12.6A7 7 0 0 1 7.4 4a7 7 0 1 0 8.6 8.6Z"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </button>
+  )
+}
+
 interface LayoutProps {
   children: ReactNode
   /** 顶栏右侧的操作区，由各页面自行注入（日期切换、刷新等） */
   toolbar?: ReactNode
+  /**
+   * 是否挂载全局研究抽屉（A05）：默认开启，保持既有页面行为；
+   * 原本没有研究侧栏的页面（研究、质量台）传 false，避免共享外壳带来额外请求。
+   */
+  researchHost?: boolean
 }
 
-export default function Layout({ children, toolbar }: LayoutProps) {
+export default function Layout({ children, toolbar, researchHost = true }: LayoutProps) {
   const { me } = useAuth()
   const location = useLocation()
   const groups = me?.is_admin ? GROUPS : GROUPS.filter((group) => group.key !== 'system')
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerFirstLinkRef = useRef<HTMLAnchorElement>(null)
+  const drawerRef = useRef<HTMLDivElement>(null)
+  const drawerTriggerRef = useRef<HTMLElement | null>(null)
 
   // 桌面端的分组下拉：同一时间只开一个（点击切换，不 hover）
   const [openGroup, setOpenGroup] = useState<string | null>(null)
@@ -269,7 +382,8 @@ export default function Layout({ children, toolbar }: LayoutProps) {
       if (!groupsRef.current?.contains(event.target as Node)) setOpenGroup(null)
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpenGroup(null)
+      // 只处理顶层弹层：抽屉打开时不抢 Esc
+      if (event.key === 'Escape' && !drawerOpen) setOpenGroup(null)
     }
     document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
@@ -277,21 +391,60 @@ export default function Layout({ children, toolbar }: LayoutProps) {
       document.removeEventListener('mousedown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [openGroup])
+  }, [openGroup, drawerOpen])
 
-  // 手机抽屉：Esc 关闭、锁住背景滚动、打开时焦点进第一个链接
+  // 手机抽屉：Esc 关闭、Tab 闭环、锁背景滚动、关闭回焦、跨断点自动解锁
   useEffect(() => {
     if (!drawerOpen) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     drawerFirstLinkRef.current?.focus()
+    const focusable = () =>
+      Array.from(
+        drawerRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      )
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDrawerOpen(false)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setDrawerOpen(false)
+        return
+      }
+      if (event.key !== 'Tab') return
+      const list = focusable()
+      if (!list.length) return
+      const first = list[0]
+      const last = list[list.length - 1]
+      const activeElement = document.activeElement as HTMLElement | null
+      if (!drawerRef.current?.contains(activeElement)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+        return
+      }
+      if (event.shiftKey && activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    const onResize = () => {
+      if (
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(min-width: 1024px)').matches
+      ) {
+        setDrawerOpen(false)
+      }
     }
     document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', onResize)
     return () => {
       document.body.style.overflow = previousOverflow
       document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', onResize)
+      drawerTriggerRef.current?.focus?.()
     }
   }, [drawerOpen])
 
@@ -364,7 +517,11 @@ export default function Layout({ children, toolbar }: LayoutProps) {
             aria-label="打开导航菜单"
             aria-expanded={drawerOpen}
             aria-controls="nav-drawer"
-            onClick={() => setDrawerOpen(true)}
+            onClick={() => {
+              drawerTriggerRef.current = document.activeElement as HTMLElement | null
+              setOpenGroup(null)
+              setDrawerOpen(true)
+            }}
             className="ml-auto flex h-[52px] w-9 shrink-0 items-center justify-center text-fg-muted transition-colors hover:text-fg lg:hidden"
           >
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden fill="none">
@@ -396,6 +553,7 @@ export default function Layout({ children, toolbar }: LayoutProps) {
             </div>
             {/* 账号区固定在最右端（即整页右上角），刻意不放进上面的滚动容器：
                 工具区横滑时它也不能跟着滑走。 */}
+            <ThemeToggle />
             <UserMenu />
           </div>
         </div>
@@ -416,6 +574,7 @@ export default function Layout({ children, toolbar }: LayoutProps) {
             aria-hidden
           />
           <div
+            ref={drawerRef}
             id="nav-drawer"
             className="absolute inset-y-0 right-0 flex w-[86%] max-w-[340px] flex-col border-l border-line bg-ink-950 shadow-[-12px_0_32px_rgba(15,23,42,0.2)]"
           >
@@ -463,11 +622,20 @@ export default function Layout({ children, toolbar }: LayoutProps) {
 
       {/* 内边距与顶栏保持一致：两边不一样时窄屏下能看到内容与顶栏左边缘差 8px。
           宽度上限用同一个 `max-w-shell`（见 index.css 里的说明），否则大屏上
-          顶栏会比内容宽出一截。 */}
-      <main className="mx-auto max-w-shell px-3 py-5 md:px-5">{children}</main>
+          顶栏会比内容宽出一截。
+
+          A11：不再按主题重挂载内容区（会丢输入、重复请求）。
+          图表 option 的展示层通过 `useChartThemeVersion` 订阅 `<html data-theme>` 变化。 */}
+      <main className="mx-auto max-w-shell px-3 py-5 md:px-5">
+        {children}
+      </main>
 
       {/* 页脚抽成了组件：登录页也要渲染备案号（见 Footer 的说明） */}
       <Footer />
+
+      {/* 全局股票研究侧栏（S1-C）：固定覆盖式，不挤压主内容；由 Provider 控制开关。
+          走 Host 按需加载 —— 抽屉里的 ECharts 不该进公共 Layout 块 */}
+      {researchHost ? <StockResearchHost /> : null}
     </div>
   )
 }

@@ -20,6 +20,7 @@ import {
   withAlpha,
 } from '../lib/chart'
 import { fmtNum, fmtShortDate } from '../lib/format'
+import { useChartThemeVersion } from './ChartFrame'
 
 /**
  * 恐惧贪婪指数面板（0–100，越高越贪婪）。
@@ -73,8 +74,10 @@ export default function FearGreedPanel({
   error?: string | null
   delay?: number
 }) {
+  const chartTheme = useChartThemeVersion()
   const latest = data?.latest ?? null
   const option = useMemo<ChartOption>(() => {
+    void chartTheme
     if (!data || data.dates.length === 0) return {}
     const benchmark = data.benchmark
     const shortDates = data.dates.map(fmtShortDate)
@@ -251,7 +254,7 @@ export default function FearGreedPanel({
           : []),
       ],
     }
-  }, [data])
+  }, [data, chartTheme])
 
   if (!data || !latest) {
     return (
@@ -308,7 +311,7 @@ export default function FearGreedPanel({
                 不注明就会被读成「今天的融资融券」 */}
             {sub.carried && sub.value != null && (
               <span
-                className="shrink-0 bg-ink-800 px-1.5 py-0.5 text-[11px] text-fg-dim"
+                className="shrink-0 bg-ink-800 px-1.5 py-0.5 text-[11px] text-fg-muted"
                 title={`两融 T+1 才披露，这一项用的是 ${sub.carried} 的余额`}
               >
                 沿用 {fmtShortDate(sub.carried)}
