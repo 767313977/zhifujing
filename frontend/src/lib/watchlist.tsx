@@ -32,10 +32,11 @@ interface WatchlistSnapshot {
   owner: string | null
   rows: WatchlistRow[]
   loading: boolean
+  loaded: boolean
   error: string | null
 }
 
-const EMPTY_SNAPSHOT: WatchlistSnapshot = { owner: null, rows: [], loading: false, error: null }
+const EMPTY_SNAPSHOT: WatchlistSnapshot = { owner: null, rows: [], loading: false, loaded: false, error: null }
 
 function ownerKeyOf(me: { id: number; username: string } | null): string | null {
   return me === null ? null : `${me.id}:${me.username}`
@@ -83,14 +84,14 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
       setSnapshot((prev) =>
         prev.owner === null && prev.rows.length === 0 && !prev.loading && prev.error === null
           ? prev
-          : { owner: null, rows: [], loading: false, error: null },
+          : { owner: null, rows: [], loading: false, loaded: false, error: null },
       )
       return
     }
 
     setSnapshot((prev) => {
       const base: WatchlistSnapshot =
-        prev.owner === requestOwner ? prev : { owner: requestOwner, rows: [], loading: false, error: null }
+        prev.owner === requestOwner ? prev : { owner: requestOwner, rows: [], loading: false, loaded: false, error: null }
       return { ...base, loading: true }
     })
 
@@ -98,7 +99,7 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
       const next = await api.watchlist()
       // 旧身份 / 旧请求 / 已卸载：成功结果不得覆盖当前身份或更新请求
       if (!isCurrent()) return
-      setSnapshot({ owner: requestOwner, rows: next, loading: false, error: null })
+      setSnapshot({ owner: requestOwner, rows: next, loading: false, loaded: true, error: null })
     } catch (err) {
       // 自选高亮是增强项：失败不能影响旧页面主体；但保留错误原因供只读终端显式展示
       if (!isCurrent()) return
@@ -106,6 +107,7 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
         owner: requestOwner,
         rows: prev.owner === requestOwner ? prev.rows : [],
         loading: false,
+        loaded: true,
         error: err instanceof Error ? err.message : '自选股数据不可用',
       }))
     }
@@ -132,7 +134,10 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   // 渲染层按当前 owner 取数：身份切换后的首个 commit 就不会看到上一身份的行/错误/loading
-  const visible: WatchlistSnapshot = snapshot.owner === owner ? snapshot : { owner, rows: [], loading: false, error: null }
+  const visible: WatchlistSnapshot =
+    snapshot.owner === owner
+      ? snapshot
+      : { owner, rows: [], loading: false, loaded: false, error: null }
   const codes = useMemo(() => new Set(visible.rows.map((row) => row.code)), [visible.rows])
 
   const value = useMemo<WatchlistValue>(
@@ -141,10 +146,11 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
       isWatched: (code: string) => codes.has(code),
       rows: visible.rows,
       loading: visible.loading,
+      loaded: visible.loaded,
       error: visible.error,
       refresh,
     }),
-    [codes, visible.rows, visible.loading, visible.error, refresh],
+    [codes, visible.rows, visible.loading, visible.loaded, visible.error, refresh],
   )
 
   return <WatchlistContext.Provider value={value}>{children}</WatchlistContext.Provider>

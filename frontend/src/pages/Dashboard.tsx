@@ -12,7 +12,6 @@ import type {
   PoolType,
   SectorHeat,
   SectorHeatGroup,
-  WatchlistRow,
 } from '../api/types'
 import Alert from '../components/Alert'
 import DayConclusion from '../components/DayConclusion'
@@ -33,6 +32,7 @@ import SectorHeatPanel from '../components/SectorHeatPanel'
 import SentimentPanel from '../components/SentimentPanel'
 import WatchlistPanel from '../components/WatchlistPanel'
 import { useAuth } from '../lib/authContext'
+import { useWatchlist } from '../lib/watchlistContext'
 
 /** 次级区块取数失败时的占位：空池子 / 空热力，保证主内容渲染时类型仍完整 */
 function emptyPool(poolType: PoolType): LimitPool {
@@ -143,16 +143,16 @@ export default function Dashboard() {
   const [noData, setNoData] = useState(false)
   // 被手动关掉的次级区块错误条（切日期重新取数时清空）
   const [dismissed, setDismissed] = useState<Partial<Record<keyof SectionErrors, boolean>>>({})
-  // 自选股：最新行情，**不随所选日期变**，所以与主数据分开、只在挂载时取一次
-  //（放进 `load()` 会在每次切日期时白打一次 —— 2026-10-12 修）
-  const [watchlist, setWatchlist] = useState<WatchlistRow[]>([])
+  // V5.4 H：自选名单复用全站共享的 WatchlistProvider（同会话同一份 GET /api/watchlist），
+  // 不再在首页单独发第二次顺序请求；身份隔离/失败不缓存/迟到响应丢弃由 Provider 统一负责。
+  const watchlistValue = useWatchlist()
+  const watchlist = watchlistValue.rows ?? []
   /**
-   * 自选股是否还在取。初值 true，所以面板会显示「加载中…」而不是空态 ——
-   * 没有这个标志时，有自选股的用户每次打开首页都会先看到「还没有自选股」，
-   * 半秒后表格才出来，像数据丢了又回来（2026-10-22 体检 #8）。
+   * 首轮是否已有结论：`loaded` 为 false 时仍展示「加载中…」，避免首帧把未加载读成空名单
+   *（与 2026-10-22 体检 #8 的显示契约一致）。
    */
-  const [watchLoading, setWatchLoading] = useState(true)
-  const [watchError, setWatchError] = useState<string | null>(null)
+  const watchLoading = !watchlistValue.loaded || Boolean(watchlistValue.loading)
+  const watchError = watchlistValue.error ?? null
   const [watchDismissed, setWatchDismissed] = useState(false)
   const dismiss = (key: keyof SectionErrors) =>
     setDismissed((prev) => ({ ...prev, [key]: true }))
@@ -255,26 +255,6 @@ export default function Dashboard() {
   // 首次进入先取可用日期，再取页面数据
   useEffect(() => {
     api.dates().then(setDates).catch(() => setDates([]))
-  }, [])
-
-  // 自选股只取一次（不随日期变，见上面 state 处的说明）
-  useEffect(() => {
-    let alive = true
-    api
-      .watchlist()
-      .then((rows) => {
-        if (!alive) return
-        setWatchlist(rows)
-        setWatchLoading(false)
-      })
-      .catch((err: Error) => {
-        if (!alive) return
-        setWatchError(err.message)
-        setWatchLoading(false)
-      })
-    return () => {
-      alive = false
-    }
   }, [])
 
   useEffect(() => {
