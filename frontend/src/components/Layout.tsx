@@ -452,7 +452,7 @@ export default function Layout({ children, toolbar, researchHost = true }: Layou
     <div className="min-h-screen">
       {/* 顶栏：纯白底、无模糊（规范 v1：禁止玻璃拟态；2026-11-01 复查后改）。
           高度保持 52px —— 48px 会把 14px 导航挤得太紧。 */}
-      <header className="sticky top-0 z-20 border-b border-line bg-ink-900">
+      <header data-app-header className="sticky top-0 z-20 border-b border-line bg-ink-900">
         {/*
           折行断点是 2xl（1536）：以下两行（第一行品牌 + 导航，第二行操作区），
           1536 及以上回到一行。
@@ -468,12 +468,21 @@ export default function Layout({ children, toolbar, researchHost = true }: Layou
         */}
         <div className="mx-auto flex max-w-shell flex-wrap items-center gap-x-3 px-3 md:px-5 2xl:flex-nowrap 2xl:gap-x-5">
           {/* 品牌：中文名做主标识，等宽拉丁字母做辅助标记。 */}
-          <div className="flex h-[52px] shrink-0 items-baseline gap-2">
+          <div className="flex h-[52px] shrink-0 items-center gap-2">
+            <span
+              aria-hidden
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border border-accent/45 bg-accent/10"
+            >
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden>
+                <path d="M3 15.5V9.5M7 15.5V5.5M11 15.5V8M15 15.5V3.5" stroke="var(--color-accent)" strokeWidth="1.8" strokeLinecap="round" />
+                <path d="M3 12.5L7 8.5L11 10.5L15 6.5" stroke="var(--color-accent-2)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
             <span className="text-[14px] font-semibold tracking-[0.05em] text-fg whitespace-nowrap md:text-[15px] md:tracking-[0.1em]">
               致富经
             </span>
             {/* 规范 v1：ZHIFUJING 只在 ≥1536（2xl）出现，1280–1535 把宽度让给入口 */}
-            <span className="num hidden text-[12px] tracking-[0.28em] text-fg-dim 2xl:inline">
+            <span className="num hidden text-[11px] tracking-[0.26em] text-fg-dim 2xl:inline">
               ZHIFUJING
             </span>
           </div>

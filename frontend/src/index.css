@@ -73,6 +73,9 @@
      分工：accent = 描边 / 选中底 / 图表；accent-ink = 灰底上的文字链接。
      页面改造时逐处替换 text-accent → text-accent-ink（本阶段只定义 token）。 */
   --color-accent-ink: #1550b4;
+  /* R1 次级强调：青色 / 橙色（状态分层与图表辅助，不替代涨跌红绿语义） */
+  --color-accent-2: #0e7490;
+  --color-accent-3: #c2410c;
 
   /* 语义色。**不能复用 up / down** —— 那两个表达的是行情涨跌，拿跌色（绿）去表示
      「失败」会读成完全相反的意思（绿在 A 股惯例里是「跌」，不是「负面」）。
@@ -190,6 +193,8 @@
     --color-down: #3fb950;
     --color-accent: #58a6ff;
     --color-accent-ink: #8cc4ff;
+    --color-accent-2: #5ad1e6;
+    --color-accent-3: #f6a45c;
 
     --color-danger: #ff6b6b;
     --color-ok: #34d399;
@@ -629,6 +634,233 @@
   textarea:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--color-accent) 82%, white 18%);
     outline-offset: 2px;
+  }
+}
+
+/* ------------------------------------------------------------------
+   R1 Premium Institutional Research 全站统一（仅展示层）
+   - 全站壳层：冷调金融纸面 / 深海军蓝分层、顶部微光、统一工作区标签
+   - 六大工作区：面板层级、数据密度、状态徽标、热力/轮动/趋势表格细节
+   - 所有规则只作用于颜色、边框、阴影、布局与排版；不改数据、接口或业务
+------------------------------------------------------------------ */
+@layer components {
+  html:not([data-theme='dark']) body {
+    background-image: linear-gradient(180deg, #f7f9fd 0%, var(--color-ink-950) 280px);
+    background-attachment: fixed;
+  }
+  html[data-theme='dark'] body {
+    background-image:
+      radial-gradient(1100px 520px at 12% -8%, rgb(88 166 255 / 0.09), transparent 60%),
+      radial-gradient(900px 480px at 96% 0%, rgb(90 209 230 / 0.055), transparent 55%);
+    background-attachment: fixed;
+  }
+
+  /* 全站经典页顶栏（Layout） */
+  [data-app-header] {
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-ink-900) 93%, var(--color-accent) 7%) 0%, var(--color-ink-900) 100%);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--color-accent) 18%, transparent), 0 12px 30px -26px rgb(2 8 23 / 0.55);
+  }
+  html:not([data-theme='dark']) [data-app-header] {
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--color-accent) 12%, transparent), 0 10px 24px -24px rgb(20 32 51 / 0.35);
+  }
+  [data-app-header] nav a,
+  [data-app-header] nav button {
+    letter-spacing: 0.01em;
+  }
+
+  /* 终端工作区切换标签：序号走伪元素，保证按钮 textContent / 可访问名仍只有标签文字 */
+  .zfj-ws-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    background-color: color-mix(in srgb, var(--color-ink-900) 92%, transparent);
+    padding: 0.375rem 0.625rem;
+    font-size: 11px;
+    line-height: 1.1;
+    color: var(--color-fg-muted);
+    transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .zfj-ws-tab::before {
+    content: attr(data-ws-index);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    color: var(--color-fg-dim);
+    opacity: 0.72;
+  }
+  [data-terminal='r5'] .zfj-ws-tab[aria-pressed='true'] {
+    border-color: color-mix(in srgb, var(--color-accent) 62%, var(--color-line));
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 18%, var(--color-ink-850)), color-mix(in srgb, var(--color-accent) 7%, var(--color-ink-900)));
+    color: var(--color-fg);
+    box-shadow: inset 0 -2px 0 var(--color-accent), 0 6px 16px -14px color-mix(in srgb, var(--color-accent) 70%, transparent);
+  }
+  [data-terminal='r5'] .zfj-ws-tab[aria-pressed='true']::before {
+    color: var(--color-accent-ink);
+    opacity: 1;
+  }
+
+  /* 终端面板：更清晰的海军蓝层次、发丝边与顶部微光 */
+  [data-terminal='r5'] [data-terminal-panel] {
+    border-radius: var(--radius-md);
+    border-color: color-mix(in srgb, var(--color-line) 86%, var(--color-accent) 14%);
+    overflow: hidden;
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-ink-900) 93%, var(--color-accent) 7%) 0%, var(--color-ink-900) 96px);
+    box-shadow:
+      0 1px 2px color-mix(in srgb, var(--color-ink-950) 55%, transparent),
+      0 16px 36px -28px color-mix(in srgb, var(--color-ink-950) 90%, transparent);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  [data-terminal='r5'] [data-terminal-panel]:hover {
+    border-color: color-mix(in srgb, var(--color-line) 68%, var(--color-accent) 32%);
+  }
+  html[data-theme='dark'] [data-terminal='r5'] [data-terminal-panel] {
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.035) inset,
+      0 20px 46px -32px rgb(0 0 0 / 0.86);
+  }
+  [data-terminal='r5'] [data-terminal-panel][data-collapsed='true'] {
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-950) 45%, transparent);
+  }
+
+  /* 工作区顶部控制条 / 上下文条 */
+  .zfj-workspace-bar {
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-ink-900) 92%, var(--color-accent) 8%) 0%, var(--color-ink-900) 100%);
+    box-shadow: 0 10px 28px -26px color-mix(in srgb, var(--color-ink-950) 85%, transparent);
+  }
+  .zfj-context-strip {
+    background-image: linear-gradient(90deg, color-mix(in srgb, var(--color-ink-900) 92%, var(--color-accent) 8%) 0%, var(--color-ink-900) 60%);
+  }
+
+  /* 侧栏与辅助栏 */
+  .zfj-sidebar {
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-ink-900) 96%, var(--color-accent) 4%) 0%, var(--color-ink-900) 200px);
+  }
+  .zfj-sidebar-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-left: 2px solid transparent;
+    padding: 0.3125rem 0.5rem;
+    color: var(--color-fg-muted);
+    transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+  }
+  .zfj-sidebar-link:hover {
+    border-left-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+    background-color: color-mix(in srgb, var(--color-accent) 8%, var(--color-ink-850));
+    color: var(--color-fg);
+  }
+  .zfj-rail-card {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--color-ink-900) 92%, var(--color-accent-2) 8%) 0%, var(--color-ink-900) 128px);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink-950) 45%, transparent);
+  }
+
+  /* 热力图：更清晰的色块边界 / 悬停定位 */
+  .zfj-heat-cell {
+    border-radius: 3px;
+    transition: filter 0.12s ease, box-shadow 0.12s ease;
+  }
+  .zfj-heat-cell:hover,
+  .zfj-heat-cell:focus-visible {
+    filter: brightness(1.08);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 70%, transparent) inset;
+  }
+
+  /* 趋势表：选中行与状态徽标 */
+  [data-trend-row][data-selected='true'] td {
+    background-color: color-mix(in srgb, var(--color-accent) 11%, var(--color-ink-850));
+  }
+  [data-trend-row] td:first-child {
+    box-shadow: inset 2px 0 0 transparent;
+  }
+  [data-trend-row][data-selected='true'] td:first-child {
+    box-shadow: inset 2px 0 0 var(--color-accent);
+  }
+  .zfj-state-badge {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    padding: 1px 0.375rem;
+    font-size: 10px;
+    line-height: 1.35;
+    font-weight: 500;
+  }
+  .zfj-state-badge[data-tone='accent'] {
+    border-color: color-mix(in srgb, var(--color-accent) 52%, var(--color-line));
+    background-color: color-mix(in srgb, var(--color-accent) 12%, var(--color-ink-900));
+    color: var(--color-accent-ink);
+  }
+  .zfj-state-badge[data-tone='warn'] {
+    border-color: color-mix(in srgb, var(--color-warn) 48%, var(--color-line));
+    background-color: color-mix(in srgb, var(--color-warn) 10%, var(--color-ink-900));
+    color: var(--color-warn);
+  }
+  .zfj-state-badge[data-tone='muted'] {
+    background-color: var(--color-ink-850);
+    color: var(--color-fg-muted);
+  }
+  .zfj-state-badge[data-tone='dim'] {
+    background-color: color-mix(in srgb, var(--color-ink-850) 70%, transparent);
+    color: var(--color-fg-dim);
+  }
+
+  /* 板块轮动矩阵：粘性排名列、网格、悬停定位 */
+  .zfj-rotation-matrix th,
+  .zfj-rotation-matrix td {
+    border-right: 1px solid color-mix(in srgb, var(--color-line-soft) 82%, transparent);
+  }
+  .zfj-rotation-matrix th:last-child,
+  .zfj-rotation-matrix td:last-child {
+    border-right: 0;
+  }
+  .zfj-rotation-matrix tbody tr:hover td {
+    filter: brightness(1.04);
+  }
+  .zfj-rotation-cell {
+    transition: box-shadow 0.12s ease;
+  }
+  .zfj-rotation-cell:hover {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 60%, transparent);
+  }
+
+  /* 历史交易日导航与 K 线绘图区 */
+  .zfj-date-chip {
+    border: 1px solid var(--color-line-soft);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-ink-900);
+    padding: 0.25rem 0.375rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 10px;
+    color: var(--color-fg-muted);
+    transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  }
+  .zfj-date-chip:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-line));
+    color: var(--color-fg);
+  }
+  .zfj-date-chip[aria-pressed='true'] {
+    border-color: color-mix(in srgb, var(--color-accent) 70%, var(--color-line));
+    background-color: color-mix(in srgb, var(--color-accent) 18%, var(--color-ink-850));
+    color: var(--color-fg);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 30%, transparent);
+  }
+  .zfj-kline-frame {
+    border: 1px solid var(--color-line-soft);
+    border-radius: var(--radius-sm);
+    background-color: color-mix(in srgb, var(--color-ink-950) 55%, var(--color-ink-900));
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-ink-900) 60%, transparent);
   }
 }
 
