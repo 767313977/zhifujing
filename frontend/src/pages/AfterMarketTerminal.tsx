@@ -32,6 +32,8 @@ const LAYOUT_KEY = 'fupan.r5.terminal.layout.v1'
 const RECENT_KEY = 'fupan.r5.terminal.recent.v1'
 
 type WorkspaceKey = 'overview' | 'heatmap' | 'kline' | 'trend' | 'sector' | 'history'
+/** 趋势工作区展示分类：只过滤已返回行，不重评、不改顺序、不改请求上限 */
+type TrendClassFilter = 'all' | '技术特征符合' | '条件未满足' | '当前条件失效' | '数据不足'
 type PanelId = 'overview' | 'breadth' | 'heatmap' | 'kline' | 'trend' | 'rotation' | 'risk' | 'note' | 'bottom'
 type BottomTab = 'watchlist' | 'trend' | 'all' | 'history'
 type Density = 'compact' | 'standard'
@@ -602,16 +604,18 @@ function KlinePanel({
       className={className}
     >
       <div className="grid gap-2 p-2.5">
-        <div className="rounded-sm border border-line-soft bg-ink-850/70 px-2 py-1.5">
+        <div className="min-w-0 max-w-full rounded-sm border border-line-soft bg-ink-850/70 px-2 py-1.5">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[11px]">
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="num rounded-sm border border-line-soft bg-ink-900 px-1.5 py-0.5 text-[11px] font-semibold text-fg">
                 {code}
               </span>
-              <span className="truncate text-[12px] font-medium text-fg">{name}</span>
+              <span className="truncate text-[12px] font-medium text-fg" title={name}>
+                {name && name !== code ? name : '—'}
+              </span>
               <span className="num hidden truncate text-[10px] text-fg-dim sm:inline">{statusText}</span>
             </div>
-            <span className="ml-auto flex shrink-0 flex-wrap items-center gap-1.5">
+            <span className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1.5">
               <span className="hidden text-[10px] text-fg-dim md:inline">周期</span>
               <Segmented value={kline.view} items={K_VIEWS} onChange={kline.setView} />
               <AdjustMenu fq={kline.fq} volAdjust={kline.volAdjust} onChange={kline.setFq} onToggleVolume={kline.setVolAdjust} />
@@ -627,11 +631,16 @@ function KlinePanel({
               </button>
             </span>
           </div>
-          <div className="num mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-fg-dim">
+          <div
+            data-kline-meta
+            className="num mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-fg-dim"
+          >
             <span className="text-fg-muted sm:hidden">{statusText}</span>
-            <span>周期 {viewLabel}</span>
-            <span>· {fqLabel(kline.fq)}</span>
-            <span>· 截止 {lastBarDate || '—'}</span>
+            <span className="inline-flex flex-wrap items-center gap-x-1 rounded-sm border border-line-soft bg-ink-900 px-1.5 py-0.5">
+              <span>周期 {viewLabel}</span>
+              <span>· 复权 {fqLabel(kline.fq)}</span>
+              <span>· 截止 {lastBarDate || '—'}</span>
+            </span>
             <span className="ml-auto hidden sm:inline">只读收盘历史 K 线 · 不自动补历史</span>
           </div>
         </div>
@@ -821,6 +830,10 @@ export default function AfterMarketTerminal() {
   const [heatSort, setHeatSort] = useState<HeatSort>('pct_desc')
   const [heatMode, setHeatMode] = useState<HeatMode>('equal')
   const [hoverBoard, setHoverBoard] = useState<{ code: string; name: string; pct_chg: number | null; amount: number | null; trade_date: string } | null>(null)
+  const [trendClassFilter, setTrendClassFilter] = useState<TrendClassFilter>('all')
+  const historyListRef = useRef<HTMLDivElement | null>(null)
+  const historyLatestRef = useRef<HTMLDivElement | null>(null)
+  const focusLatestAfterExitRef = useRef(false)
 
   const [bootNonce, setBootNonce] = useState(0)
   const [datesRefreshNonce, setDatesRefreshNonce] = useState(0)
@@ -1145,6 +1158,15 @@ export default function AfterMarketTerminal() {
   const isConfirmedLatest =
     resolution.mode === 'ready' && !hasUrlDate && resolution.latestConfirmed && reviewDate === lastAvailableDate
   const replayMode = hasUrlDate && resolution.mode === 'ready'
+
+  // 历史回放：点击「回到最新交易日」后，等 URL 日期清空再把焦点放回选中日摘要卡，
+  // 保证键盘/读屏用户切换后的焦点落点可预测（不依赖具体浏览器对 disabled/remount 的处理）。
+  useEffect(() => {
+    if (!rawDateParam && focusLatestAfterExitRef.current) {
+      focusLatestAfterExitRef.current = false
+      historyLatestRef.current?.focus()
+    }
+  }, [rawDateParam, reviewDate])
   // 当前口径研究入口（研究抽屉/个股详情/分析）只在“已确认最新交易日且非显式历史”时开放
   const allowCurrentResearch = isConfirmedLatest
   const scope = reviewDate
@@ -1465,12 +1487,12 @@ export default function AfterMarketTerminal() {
           })}
         </div>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 min-[1600px]:grid-cols-6">
-          <Metric label="成交额" value={fmtAmount(totalAmount)} hint="沪深合计" />
-          <Metric label="上涨 / 下跌" value={`${fmtInt(sentiment?.up_count)} / ${fmtInt(sentiment?.down_count)}`} hint="宽度" />
-          <Metric label="涨停 / 跌停" value={`${fmtInt(sentiment?.limit_up_count)} / ${fmtInt(sentiment?.limit_down_count)}`} hint="收盘" />
-          <Metric label="封板率" value={fmtNum(sentiment?.seal_rate, 1, '%')} hint="现有字段" />
-          <Metric label="炸板率" value={fmtNum(sentiment?.broken_rate, 1, '%')} hint="现有字段" />
-          <Metric label="最高连板" value={fmtNum(sentiment?.max_consecutive, 0)} hint="收盘" />
+          <Metric label="成交额" value={fmtAmount(totalAmount)} hint="情绪快照 · 沪深两项指数合计" />
+          <Metric label="上涨 / 下跌" value={`${fmtInt(sentiment?.up_count)} / ${fmtInt(sentiment?.down_count)}`} hint="情绪快照 · 乐咕全市场宽度" />
+          <Metric label="涨停 / 跌停" value={`${fmtInt(sentiment?.limit_up_count)} / ${fmtInt(sentiment?.limit_down_count)}`} hint="情绪快照 · 收盘" />
+          <Metric label="封板率" value={fmtNum(sentiment?.seal_rate, 1, '%')} hint="情绪快照字段" />
+          <Metric label="炸板率" value={fmtNum(sentiment?.broken_rate, 1, '%')} hint="情绪快照字段" />
+          <Metric label="最高连板" value={fmtNum(sentiment?.max_consecutive, 0)} hint="情绪快照 · 收盘" />
         </div>
         <div
           className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-line-soft bg-ink-850/55 px-2 py-1.5 text-[10px] text-fg-dim"
@@ -1479,6 +1501,23 @@ export default function AfterMarketTerminal() {
           <span className="num text-fg-muted">数据日 {env.actual ?? '—'}</span>
           <span className="truncate text-warn">数据完整性：{completeness}</span>
           {data.divergence?.title && <span className="truncate text-fg-muted">结构提示：{data.divergence.title}</span>}
+        </div>
+        <div
+          data-overview-sources
+          className="grid gap-1 rounded-sm border border-line-soft bg-ink-850/35 px-2 py-1.5 text-[10px] leading-4 text-fg-dim"
+        >
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+            <span className="text-fg-muted">来源与日期（同屏口径说明）</span>
+            <span className="num">指数：IndexDaily 指数日线（{env.actual ?? '—'}，{indexes.length} 条）</span>
+            <span>情绪快照：上涨/下跌/成交额/涨停等取自采集写入的 MarketSentiment 快照</span>
+          </div>
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+            <span className="text-ok">可确认：交易日与各响应日期一致、指数行存在、{sentiment ? '情绪快照字段存在' : '缺少情绪快照字段'}</span>
+            <span className="text-warn">
+              未确认：全市场收盘数据完整性（接口无 completeness/覆盖字段）；情绪快照上涨/下跌（乐咕全市场宽度）与涨跌分布（StockDaily 个股日线现算）口径不同，
+              <span className="text-fg-muted">两者不可直接相减</span>
+            </span>
+          </div>
         </div>
       </div>
     )
@@ -1536,6 +1575,7 @@ export default function AfterMarketTerminal() {
         </div>
         <div className="num flex flex-wrap gap-x-2.5 gap-y-0.5 rounded-sm border border-line-soft bg-ink-850/55 px-2 py-1 text-[10px] text-fg-dim">
           <span>数据日 {env.actual ?? data.trade_date}</span>
+          <span>口径：StockDaily 个股日线现算（仅含当日有真实涨跌幅的股票；停牌无涨跌幅不记平盘）</span>
           <span>平均 {fmtPct(data.avg_pct)}</span>
           <span>中位 {fmtPct(data.median_pct)}</span>
           <span>合计 {fmtInt(data.total)} 只</span>
@@ -1656,6 +1696,16 @@ export default function AfterMarketTerminal() {
     return (
       <div className="grid gap-2 p-2.5">
         <div className="grid gap-1.5 rounded-sm border border-line-soft bg-ink-850/65 p-2">
+          <div data-heat-classification className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-fg-dim">
+            <span className="rounded-sm border border-line-soft bg-ink-900 px-1.5 py-0.5 text-fg-muted">
+              分类口径：开盘啦精选（kph_selected）
+            </span>
+            <span>行情来源：SectorDaily 板块日线（行情快照，不等同成分快照）</span>
+            <span>缺失 {counts.missing} 个按「缺失」灰显，不染成平盘</span>
+            <Link to="/data-quality" className="text-accent-ink hover:underline">
+              成分快照状态见数据质量
+            </Link>
+          </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
             <span className="text-fg-dim">
               {heatMode === 'equal'
@@ -1828,7 +1878,7 @@ export default function AfterMarketTerminal() {
         <div className="num flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-sm border border-line-soft bg-ink-850/55 px-2 py-1 text-[10px] text-fg-dim">
           <span>交易日 {tradeDate}</span>
           <span>
-            已显示 {sorted.length} / 返回 {boards.length} · 接口总数 {ranking.total} · 缺失 {counts.missing}
+            分类 kph_selected · 已显示 {sorted.length} / 返回 {boards.length} · 接口总数 {ranking.total} · 缺失 {counts.missing}
           </span>
           {env.detail && <span className="text-warn">{env.detail}</span>}
           {activeHoverBoard ? (
@@ -1847,16 +1897,26 @@ export default function AfterMarketTerminal() {
     const env = envelopes.trend
     const block = statusBlock(env, '趋势候选')
     if (block) return <div className="p-2">{block}</div>
-    const rows = env.payload?.rows ?? []
-    if (env.status === 'empty' || rows.length === 0) {
+    const allRows = env.payload?.rows ?? []
+    if (env.status === 'empty' || allRows.length === 0) {
       return (
         <div className="px-2 py-3 text-[11px] text-fg-dim">
           数据日 {env.actual ?? '—'} · 该交易日没有趋势候选返回
         </div>
       )
     }
+    // 展示分类：只过滤**已返回**行，保持原顺序、原状态字符串与请求上限不变。
+    const rows =
+      trendClassFilter === 'all' ? allRows : allRows.filter((row) => row.state === trendClassFilter)
+    if (rows.length === 0) {
+      return (
+        <div className="px-2 py-3 text-[11px] text-fg-dim">
+          当前展示分类「{trendClassFilter}」下没有已返回行（仅过滤已返回 {allRows.length} 条，未重新请求、未改变排序）
+        </div>
+      )
+    }
     return (
-      <div className={`min-w-0 overflow-y-auto rounded-sm border border-line-soft ${maxHeightClass}`}>
+      <div className={`min-w-0 overflow-auto rounded-sm border border-line-soft ${maxHeightClass}`}>
         {compact ? (
           <table className="w-full table-fixed border-collapse text-[10px]">
             <colgroup>
@@ -1868,7 +1928,7 @@ export default function AfterMarketTerminal() {
             </colgroup>
             <thead className="sticky top-0 z-10 bg-ink-850">
               <tr className="border-b border-line-soft text-left text-fg-dim">
-                <th className="px-1.5 py-1 font-medium">代码 / 名称</th>
+                <th className="sticky left-0 z-20 bg-ink-850 px-1.5 py-1 font-medium">代码 / 名称</th>
                 <th className="px-1.5 py-1 font-medium">状态</th>
                 <th className="px-1.5 py-1 text-right font-medium">天</th>
                 <th className="px-1.5 py-1 text-right font-medium">RPS60</th>
@@ -1878,7 +1938,7 @@ export default function AfterMarketTerminal() {
             <tbody>
               {rows.map((row, index) => (
                 <tr key={`${row.code}-${index}`} data-trend-row={row.code} className="border-t border-line-soft hover:bg-ink-850/50">
-                  <td className="min-w-0 px-1.5 py-1">
+                  <td className="sticky left-0 z-[1] min-w-0 bg-ink-900 px-1.5 py-1">
                     <button
                       type="button"
                       onClick={() => selectStock(row.code)}
@@ -1930,7 +1990,7 @@ export default function AfterMarketTerminal() {
             </colgroup>
             <thead className="sticky top-0 z-10 bg-ink-900">
               <tr>
-                <th>代码 / 名称</th>
+                <th className="sticky left-0 z-20 bg-ink-900 shadow-[1px_0_0_var(--color-line-soft)]">代码 / 名称</th>
                 <th className="text-left">状态</th>
                 <th className="text-right">趋势天数</th>
                 <th className="text-right">RPS60</th>
@@ -1941,7 +2001,7 @@ export default function AfterMarketTerminal() {
             <tbody>
               {rows.map((row, index) => (
                 <tr key={`${row.code}-${index}`} data-trend-row={row.code} data-selected={row.code === selectedCode ? 'true' : undefined}>
-                  <td className="min-w-0">
+                  <td className="sticky left-0 z-[1] min-w-0 bg-ink-900 shadow-[1px_0_0_var(--color-line-soft)] data-[selected=true]:bg-accent/5">
                     <button
                       type="button"
                       onClick={() => selectStock(row.code)}
@@ -2008,8 +2068,15 @@ export default function AfterMarketTerminal() {
     const rows = env.payload?.rows ?? []
     const metaLine =
       env.status === 'success' || env.status === 'empty'
-        ? `交易日 ${env.actual ?? '—'} · 结果 ${rows.length} 条 · 按现有算法顺序展示，未重新评分`
+        ? `交易日 ${env.actual ?? '—'} · 返回 ${rows.length} 条（请求 limit=80）· 按现有算法顺序展示，未重新评分`
         : '等待/校验数据日期'
+    const classCounts: { key: TrendClassFilter; label: string; count: number }[] = [
+      { key: 'all', label: '全部', count: rows.length },
+      { key: '技术特征符合', label: '技术特征符合', count: rows.filter((row) => row.state === '技术特征符合').length },
+      { key: '条件未满足', label: '条件未满足', count: rows.filter((row) => row.state === '条件未满足').length },
+      { key: '当前条件失效', label: '当前条件失效', count: rows.filter((row) => row.state === '当前条件失效').length },
+      { key: '数据不足', label: '数据不足', count: rows.filter((row) => row.state === '数据不足').length },
+    ]
     return (
       <div className="grid gap-1.5 p-2.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm border border-line-soft bg-ink-850/60 px-2 py-1 text-[10px] text-fg-dim">
@@ -2019,6 +2086,33 @@ export default function AfterMarketTerminal() {
             <span className="text-warn">最新完整交易日未确认：研究抽屉/个股详情为当前最新口径，已阻断静默跳转</span>
           )}
         </div>
+        {rows.length > 0 && (
+          <div data-trend-class-filter className="flex flex-wrap items-center gap-1 text-[10px]">
+            <span className="text-fg-dim">展示分类（仅过滤已返回行，不改顺序/不重评）</span>
+            {classCounts.map((entry) => (
+              <button
+                key={entry.key}
+                type="button"
+                aria-pressed={trendClassFilter === entry.key}
+                onClick={() => setTrendClassFilter(entry.key)}
+                className={`border px-1.5 py-0.5 ${
+                  trendClassFilter === entry.key
+                    ? 'border-accent bg-accent/10 text-accent-ink'
+                    : 'border-line bg-ink-900 text-fg-muted hover:text-fg'
+                }`}
+              >
+                {entry.label} {entry.count}
+              </button>
+            ))}
+          </div>
+        )}
+        {!compact && (
+          <div className="text-[10px] leading-4 text-fg-dim">
+            结果边界：同一 <span className="num">/api/research/trend</span> 接口，终端请求 limit=80（后端候选查询上限
+            max(limit×8,400)=640），独立研究页请求 limit=120（候选上限 960）；两端命中数差异来自返回上限与候选查询上限，不是算法或阈值不同。
+            候选数达到上限时只是截断值，不推断未返回股票；状态为既有算法输出（技术特征符合/条件未满足/当前条件失效/数据不足），研究假设不等于买入信号，D+1 结果仅作事后复盘。
+          </div>
+        )}
         {renderTrendRows(compact, compact ? 'max-h-[210px]' : 'max-h-[440px]')}
         <div className="text-[10px] leading-4 text-fg-dim">
           盘后研究候选，不构成买卖信号；
@@ -2052,6 +2146,9 @@ export default function AfterMarketTerminal() {
         <div className="grid gap-1.5 p-2.5">
           <div className="num rounded-sm border border-line-soft bg-ink-850/60 px-2 py-1 text-[10px] text-fg-dim">
             指标 {rotation.metric_label} · {columns.length} 个交易日（从新到旧）· 数据最新列 {env.actual ?? '—'}
+            <div className="mt-0.5 text-fg-dim">
+              名次按「{rotation.metric_label}」降序，百分比为当日涨跌幅（含义不同）；成员快照日期本接口未返回，待核实。
+            </div>
           </div>
           <div className="grid max-h-[210px] gap-1.5 overflow-y-auto">
             {cols.map((col, colIndex) => (
@@ -2094,18 +2191,24 @@ export default function AfterMarketTerminal() {
     const maxRows = Math.min(8, ...columns.map((col) => (col.cells ?? []).length).concat(8))
     return (
       <div className="grid gap-1.5 p-2.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border border-line-soft bg-ink-850/65 px-2 py-1 text-[10px] text-fg-dim">
-          <span className="num text-fg-muted">
-            指标 {rotation.metric_label} · {columns.length} 个交易日（列顺序：从新到旧）· 每列按后端原排名顺序（{rotation.metric_label} 降序）
-            {env.detail ? ` · ${env.detail}` : ''}
-          </span>
-          <span className="ml-auto inline-flex items-center gap-2">
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: withAlpha(CHART.up, 0.5) }} />涨</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: withAlpha(CHART.down, 0.5) }} />跌</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: withAlpha(CHART.fgMuted, 0.3) }} />中性</span>
-          </span>
+        <div className="grid gap-1 rounded-sm border border-line-soft bg-ink-850/65 px-2 py-1 text-[10px] text-fg-dim">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="num text-fg-muted">
+              指标 {rotation.metric_label} · {columns.length} 个交易日（列顺序：从新到旧）· 每列按后端原排名顺序（{rotation.metric_label} 降序）
+              {env.detail ? ` · ${env.detail}` : ''}
+            </span>
+            <span className="ml-auto inline-flex items-center gap-2">
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: withAlpha(CHART.up, 0.5) }} />涨</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: withAlpha(CHART.down, 0.5) }} />跌</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ backgroundColor: withAlpha(CHART.fgMuted, 0.3) }} />中性</span>
+            </span>
+          </div>
+          <div data-rotation-notes className="flex flex-wrap gap-x-3 gap-y-0.5 leading-4">
+            <span>强度排名 ≠ 涨跌幅排名：名次按「{rotation.metric_label}」降序，单元格下方百分比是当日涨跌幅。</span>
+            <span>行情与排名来源：SectorDaily（数据日 {env.actual ?? '—'}）；成员快照日期本接口不返回（待核实），缺失不按 0 计。</span>
+          </div>
         </div>
-        <div className="max-h-[560px] min-w-0 overflow-auto rounded-sm border border-line-soft">
+        <div className="max-h-[560px] min-w-0 max-w-full overflow-auto overscroll-contain rounded-sm border border-line-soft">
           <table className="zfj-rotation-matrix w-full min-w-[720px] border-collapse text-[10.5px]">
             <thead className="sticky top-0 z-20 bg-ink-850">
               <tr>
@@ -2489,26 +2592,39 @@ export default function AfterMarketTerminal() {
           ) : (
             <>
               <div className="grid gap-2">
-                <div className="flex flex-wrap items-center gap-2 rounded-sm border border-line-soft bg-ink-850/70 px-2.5 py-2">
+                <div
+                  ref={historyLatestRef}
+                  tabIndex={-1}
+                  className="flex flex-wrap items-center gap-2 rounded-sm border border-line-soft bg-ink-850/70 px-2.5 py-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
                   <div className="min-w-0">
                     <div className="text-[9px] uppercase tracking-[0.14em] text-fg-dim">SELECTED REVIEW DAY</div>
                     <div className="num text-[16px] font-semibold leading-5 text-fg">{rawDateParam || reviewDate}</div>
                   </div>
-                  <span className="rounded-sm border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent-ink">
-                    {replayMode ? `历史回放 ${reviewDate}` : `最新交易日 ${reviewDate}`}
+                  <span
+                    data-history-mode={replayMode ? 'fixed' : 'latest'}
+                    className="rounded-sm border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent-ink"
+                  >
+                    {replayMode ? `固定日期回放 ${reviewDate}` : `跟随最新交易日 ${reviewDate}`}
                   </span>
-                  <span className="num text-[10px] text-fg-dim">可选 {datesState.list.length} 个交易日 · 新→旧</span>
+                  <span className="num text-[10px] text-fg-dim">
+                    可选 {datesState.list.length} 个交易日 · 新→旧 · 最新数据日{' '}
+                    {datesState.list[datesState.list.length - 1] ?? '—'}
+                  </span>
                   {rawDateParam && (
                     <button
                       type="button"
-                      onClick={() => setParam('date', '')}
-                      className="ml-auto border border-line bg-ink-900 px-2 py-1 text-[10px] text-fg-muted hover:text-fg"
+                      onClick={() => {
+                        focusLatestAfterExitRef.current = true
+                        setParam('date', '')
+                      }}
+                      className="ml-auto border border-line bg-ink-900 px-2 py-1 text-[10px] text-fg-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                     >
                       回到最新交易日
                     </button>
                   )}
                 </div>
-                <div className="grid max-h-[220px] gap-2 overflow-y-auto pr-0.5">
+                <div ref={historyListRef} className="grid max-h-[220px] gap-2 overflow-y-auto pr-0.5">
                   {groupDatesByMonth([...datesState.list].reverse()).map((group) => (
                     <div key={group.month} className="grid gap-1">
                       <div className="flex items-center gap-2 text-[10px] text-fg-dim">
@@ -2521,9 +2637,35 @@ export default function AfterMarketTerminal() {
                           <button
                             key={day}
                             type="button"
+                            data-history-day={day}
                             onClick={() => setParam('date', day)}
+                            onKeyDown={(event) => {
+                              const ordered = groupDatesByMonth([...datesState.list].reverse()).flatMap(
+                                (entry) => entry.days,
+                              )
+                              const index = ordered.indexOf(day)
+                              let next = -1
+                              if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                                next = Math.min(ordered.length - 1, index + 1)
+                              } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                                next = Math.max(0, index - 1)
+                              } else if (event.key === 'Home') {
+                                next = 0
+                              } else if (event.key === 'End') {
+                                next = ordered.length - 1
+                              }
+                              if (next >= 0 && next !== index) {
+                                event.preventDefault()
+                                historyListRef.current
+                                  ?.querySelector<HTMLButtonElement>(`[data-history-day="${ordered[next]}"]`)
+                                  ?.focus()
+                              }
+                            }}
                             aria-pressed={day === (rawDateParam || reviewDate)}
-                            title={day}
+                            aria-label={day}
+                            title={`${day}${
+                              day === datesState.list[datesState.list.length - 1] ? ' · 最新数据日' : ''
+                            }`}
                             className="zfj-date-chip truncate text-left"
                           >
                             {day}
@@ -2533,8 +2675,11 @@ export default function AfterMarketTerminal() {
                     </div>
                   ))}
                 </div>
-                <div className="text-[10px] text-fg-dim">
-                  交易日列表来自 /api/market/dates（升序返回，界面按新→旧）；选择日期后全终端按该日校验取数。
+                <div className="text-[10px] leading-4 text-fg-dim">
+                  交易日列表来自 /api/market/dates（升序返回，界面按新→旧）；选择日期后全终端按该日校验取数。键盘：方向键在日期间移动焦点，Home/End 到最新/最早，「回到最新交易日」后焦点回到摘要卡。
+                  <span className="text-warn">
+                    历史限制：固定复盘日只展示该日及之前可取得的数据；周/月为当前数据库聚合、复权锚定当前数据库，严格 point-in-time 未证明。
+                  </span>
                 </div>
               </div>
             </>

@@ -717,13 +717,19 @@ export default function Sectors() {
             <Stat label="上涨板块" value={fmtInt(summary.rising)} unit="个" tone="text-up" />
             <Stat label="下跌板块" value={fmtInt(summary.falling)} unit="个" tone="text-down" />
             <Stat label="平均涨跌幅" value={fmtPct(summary.average)} tone={toneOf(summary.average)} />
-            <Stat label="板块总成交额" value={fmtAmount(summary.amount)} />
+            <Stat label="板块汇总成交额（含重复归属）" value={fmtAmount(summary.amount)} />
             <Stat
               label={taxonomy === 'kph_selected' ? '涨停股命中板块' : '口径'}
               value={taxonomy === 'kph_selected' ? fmtInt(summary.limitUps) : '开盘红板块行情'}
               unit={taxonomy === 'kph_selected' ? '次' : undefined}
               muted={taxonomy !== 'kph_selected'}
             />
+          </div>
+        )}
+        {!rankingError && (
+          <div className="text-[11px] leading-4 text-fg-dim" data-sector-amount-note>
+            板块汇总成交额为所选分类下各板块 amount 简单相加：同一股票可同时属于多个板块，存在重复归属，
+            统计范围待核实，不能与沪深两市成交额直接比较（未新增去重业务指标）。
           </div>
         )}
 

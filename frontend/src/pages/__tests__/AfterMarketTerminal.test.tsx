@@ -2141,3 +2141,110 @@ test('R1 历史回放：交易日导航按月份分组、选中态高亮，选�
   expect(panel('kline').textContent).toContain(`历史回放仅展示 ${D0} 及之前的 K 线`)
   expect(mocks.syncStock).not.toHaveBeenCalled()
 })
+
+test('V5.4 总览同屏标明情绪快照与个股日线来源，保留 PARTIAL 与未确认项', async () => {
+  renderTerminal()
+  await waitForTerminalReady()
+  const sources = panel('overview').querySelector('[data-overview-sources]') as HTMLElement
+  expect(sources).not.toBeNull()
+  expect(sources.textContent).toContain('IndexDaily')
+  expect(sources.textContent).toContain('MarketSentiment')
+  expect(sources.textContent).toContain('StockDaily')
+  expect(sources.textContent).toContain('不可直接相减')
+  expect(sources.textContent).toContain('可确认')
+  expect(sources.textContent).toContain('未确认')
+  expect(panel('overview').textContent).toContain('PARTIAL')
+  expect(panel('overview').textContent).not.toContain('收盘快照字段可用')
+  expect(panel('breadth').textContent).toContain('StockDaily 个股日线现算')
+})
+
+test('V5.4 热力图标明分类口径、行情来源与成分快照边界，缺失数可见', async () => {
+  renderTerminal('/terminal?workspace=heatmap')
+  await waitForTerminalReady()
+  const cls = document.querySelector('[data-heat-classification]') as HTMLElement
+  expect(cls).not.toBeNull()
+  expect(cls.textContent).toContain('kph_selected')
+  expect(cls.textContent).toContain('行情快照')
+  expect(cls.textContent).toContain('不等同成分快照')
+  expect(cls.textContent).toContain('缺失')
+  expect(panel('heatmap').textContent).toContain('分类 kph_selected')
+})
+
+test('V5.4 趋势工作区展示分类仅过滤已返回行，不改请求上限与顺序；边界说明含 80/120/960', async () => {
+  const base = trendPayload(LATEST)
+  const custom: ResearchTrendOut = {
+    ...base,
+    rows: [
+      { ...base.rows[0], code: '300750', state: '技术特征符合', rps60: 88.6 },
+      { ...base.rows[1], code: '600000', state: '条件未满足', rps60: 70.2 },
+      { ...base.rows[1], code: '000001', name: '合成数据不足', state: '数据不足', rps60: 61.0 },
+    ],
+  }
+  mocks.trend.mockResolvedValue(custom)
+  renderTerminal('/terminal?workspace=trend')
+  await waitFor(() => expect(panel('trend').textContent).toContain('300750'))
+  const callsBefore = mocks.trend.mock.calls.length
+  expect(panel('trend').textContent).toContain('limit=80')
+  expect(panel('trend').textContent).toContain('limit=120')
+  expect(panel('trend').textContent).toContain('960')
+  const codes = () =>
+    Array.from(panel('trend').querySelectorAll('[data-trend-row]')).map((el) => el.getAttribute('data-trend-row'))
+  expect(codes()).toEqual(['300750', '600000', '000001'])
+
+  fireEvent.click(screen.getByRole('button', { name: /技术特征符合 1/ }))
+  await waitFor(() => expect(codes()).toEqual(['300750']))
+  expect(screen.getByRole('button', { name: /技术特征符合 1/ }).getAttribute('aria-pressed')).toBe('true')
+  expect(mocks.trend.mock.calls.length).toBe(callsBefore)
+
+  fireEvent.click(screen.getByRole('button', { name: /条件未满足 1/ }))
+  await waitFor(() => expect(codes()).toEqual(['600000']))
+  fireEvent.click(screen.getByRole('button', { name: /全部 3/ }))
+  await waitFor(() => expect(codes()).toEqual(['300750', '600000', '000001']))
+  expect(mocks.trend.mock.calls.length).toBe(callsBefore)
+})
+
+test('V5.4 板块轮动说明强度排名与涨跌幅含义不同，并标明成员快照未随接口返回', async () => {
+  renderTerminal('/terminal?workspace=sector')
+  await waitForTerminalReady()
+  const notes = document.querySelector('[data-rotation-notes]') as HTMLElement
+  expect(notes).not.toBeNull()
+  expect(notes.textContent).toContain('强度排名 ≠ 涨跌幅排名')
+  expect(notes.textContent).toContain('成员快照日期本接口不返回')
+  expect(notes.textContent).toContain('缺失不按 0 计')
+})
+
+test('V5.4 K线周期/复权/截止日同组展示', async () => {
+  renderTerminal('/terminal?workspace=kline')
+  await waitForTerminalReady()
+  const meta = document.querySelector('[data-kline-meta]') as HTMLElement
+  expect(meta).not.toBeNull()
+  expect(meta.textContent).toContain('周期 日')
+  expect(meta.textContent).toContain('复权')
+  expect(meta.textContent).toContain('截止')
+})
+
+test('V5.4 历史回放：键盘方向键移动日期焦点，固定/跟随模式明确，返回最新后焦点可预测', async () => {
+  renderTerminal('/terminal?workspace=history')
+  await waitFor(() => expect(panel('bottom').textContent).toContain('SELECTED REVIEW DAY'))
+  await waitFor(() => expect(panel('bottom').textContent).toContain(LATEST))
+  const nav = panel('bottom')
+  const latestChip = within(nav).getByRole('button', { name: LATEST })
+  const d1Chip = within(nav).getByRole('button', { name: D1 })
+  const d0Chip = within(nav).getByRole('button', { name: D0 })
+  expect(nav.querySelector('[data-history-mode="latest"]')).not.toBeNull()
+  expect(nav.textContent).toContain('跟随最新交易日')
+  expect(nav.textContent).toContain('最新数据日')
+
+  latestChip.focus()
+  fireEvent.keyDown(latestChip, { key: 'ArrowRight' })
+  expect(document.activeElement).toBe(d1Chip)
+
+  fireEvent.click(d0Chip)
+  await waitFor(() => expect(nav.querySelector('[data-history-mode="fixed"]')).not.toBeNull())
+  expect(nav.textContent).toContain('固定日期回放')
+  expect(nav.textContent).toContain('严格 point-in-time 未证明')
+
+  fireEvent.click(within(nav).getByRole('button', { name: '回到最新交易日' }))
+  await waitFor(() => expect(nav.querySelector('[data-history-mode="latest"]')).not.toBeNull())
+  await waitFor(() => expect(document.activeElement?.textContent).toContain('SELECTED REVIEW DAY'))
+})
