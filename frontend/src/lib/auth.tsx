@@ -14,6 +14,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { api, UNAUTHORIZED_EVENT } from '../api/client'
+
+/** 与 api/client.ts 的 AUTH_SCOPE_EVENT 保持一致：通知只读在途共享层切换身份代次。 */
+const AUTH_SCOPE_EVENT = 'fupan:auth-scope-reset'
+
+function resetAuthScope(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(AUTH_SCOPE_EVENT))
+}
 import type { Me } from '../api/types'
 import {
   AUTH_EVENT_KEY,
@@ -76,6 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** 让所有在途的身份探测失效，并清掉当前本地登录态。 */
   const invalidateIdentity = useCallback(() => {
     identityEpochRef.current += 1
+    // V5.4 H：身份失效/退出时切换只读请求共享代次，旧会话在途响应不被新会话复用
+    resetAuthScope()
     userRef.current = null
     setMe(null)
     // 身份已失效时不能一直停在 checking：RequireAuth 要立刻按「未登录」跳登录页
@@ -100,6 +109,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (announce) publishAuthEvent('login')
     // 登录成功也让旧的身份探测失效（例如启动时那次 /auth/me 晚到）
     identityEpochRef.current += 1
+    // V5.4 H：同一账号重登也会切换代次，避免复用上一次会话的在途只读请求
+    resetAuthScope()
     userRef.current = user
     setMe(user)
     setChecking(false)

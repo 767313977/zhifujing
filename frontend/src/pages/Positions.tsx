@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../api/client'
-import type { PositionIn, PositionRow, WatchlistRow } from '../api/types'
+import type { PositionIn, PositionRow } from '../api/types'
 import Alert from '../components/Alert'
 import Layout from '../components/Layout'
 import LoadState from '../components/LoadState'
@@ -9,6 +9,7 @@ import StockLink from '../components/StockLink'
 import TableCopyActions from '../components/TableCopyActions'
 import { fmtNum, fmtPct, todayLocal, toneOf } from '../lib/format'
 import type { TableColumn } from '../lib/tableClipboard'
+import { useWatchlist } from '../lib/watchlistContext'
 
 /**
  * 持仓（FEAT-POSITIONS，2026-10-31）：**手工持仓，不接券商**。
@@ -58,7 +59,9 @@ const POSITION_COPY_COLUMNS: TableColumn<PositionRow>[] = [
 
 export default function Positions() {
   const [rows, setRows] = useState<PositionRow[]>([])
-  const [watchlist, setWatchlist] = useState<WatchlistRow[]>([])
+  // V5.4 H：自选下拉复用全站共享名单，避免与 WatchlistProvider 重复请求 GET /api/watchlist
+  const watchlistValue = useWatchlist()
+  const watchlist = useMemo(() => watchlistValue.rows ?? [], [watchlistValue.rows])
   const [form, setForm] = useState<FormState>(emptyForm)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
@@ -81,7 +84,6 @@ export default function Positions() {
 
   useEffect(() => {
     void load()
-    api.watchlist().then(setWatchlist).catch(() => setWatchlist([]))
   }, [load])
 
   const set = (key: keyof FormState, value: string) => {

@@ -16,6 +16,8 @@ export interface WatchlistValue {
   rows?: WatchlistRow[]
   /** 名单是否正在请求 */
   loading?: boolean
+  /** 当前身份的首轮名单是否已有结论（成功或失败）；用于避免首帧把"未加载"读成"空名单" */
+  loaded?: boolean
   /** 名单请求失败原因；成功时为 null */
   error?: string | null
   /** 手动重拉（一般不用调，增删事件会自动触发） */

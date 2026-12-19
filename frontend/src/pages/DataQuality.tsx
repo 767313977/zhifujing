@@ -60,6 +60,51 @@ const TIMELINE_TONE: Record<string, string> = {
   NOT_TRADE_DAY: 'bg-ink-900 border-line',
 }
 
+/**
+ * 原因码中文短说明（V5.4 G）。英文原码**始终保留**在同一行供排查，这里只做可读性补充；
+ * 遇到未登记的新码时原样显示，不猜测含义。
+ */
+const REASON_LABEL: Record<string, string> = {
+  DAILY_NOT_COLLECTED: '个股日线未采集',
+  DAILY_FIELDS_NULL: '个股日线存在空字段',
+  NO_MEMBERS_SNAPSHOT: '当日无板块成分快照',
+  NO_MEMBERS_COMPLETION_LOG: '缺成分完成证明（质量判定未读取成员任务日志）',
+  SENTIMENT_NOT_COLLECTED: '市场情绪未采集',
+  SENTIMENT_FIELDS_NULL: '情绪快照存在空字段',
+  POOL_NOT_COLLECTED: '涨跌停池未采集',
+  POOL_LOG_MISSING_WITH_ROWS: '池有数据行但缺采集日志',
+  LATEST_ATTEMPT_FAILED_SNAPSHOT_RETAINED: '最近一次采集失败，沿用旧快照',
+  AUCTION_NOT_COLLECTED: '集合竞价未采集',
+  AUCTION_SOURCE_UNAVAILABLE: '竞价来源不可用',
+  AUCTION_0926_SOURCE_UNAVAILABLE: '09:26 终值来源不可用',
+  AUCTION_0926_MISSING: '缺 09:26 终值帧',
+  AUCTION_0931_PENDING: '09:31 承接帧待采集',
+  AUCTION_0931_SOURCE_UNAVAILABLE: '09:31 来源不可用',
+  AUCTION_0931_MISSING: '缺 09:31 承接帧',
+  REAL_AUCTION_DATA_NOT_YET_VERIFIED: '竞价真实交易日验收未完成',
+  CALENDAR_EMPTY: '交易日历为空',
+  CALENDAR_DEPENDENCY_UNAVAILABLE: '交易日历依赖不可用',
+  NOT_A_TRADE_DAY: '非交易日',
+  NOT_TRADE_DAY: '非交易日',
+  NOT_COLLECTED: '未采集',
+  FUTURE_DATE: '观察日晚于当前日期',
+  NOT_IN_WINDOW: '不在查询窗口内',
+  DB_QUERY_FAILED: '数据库查询失败',
+  DB_SCHEMA_UNAVAILABLE: '表结构不可用',
+  PENDING: '待采集',
+}
+
+function reasonText(code: string): string {
+  return REASON_LABEL[code] ?? code
+}
+
+function isWeekendDate(value: string | undefined | null): boolean {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [y, m, d] = value.split('-').map(Number)
+  const day = new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay()
+  return day === 0 || day === 6
+}
+
 const FIELD_CLASS =
   'num border border-line bg-ink-900 px-2 py-[3px] text-[13px] text-fg outline-none focus:border-fg-dim'
 
@@ -139,8 +184,13 @@ function Detail({ item }: { item: QualitySourceItem }) {
         <div className="mt-1 flex flex-wrap gap-1">
           {item.reason_codes.length ? (
             item.reason_codes.map((code) => (
-              <span key={code} className="rounded border border-line-soft px-1.5 py-0.5 text-[11px] break-all">
-                {code}
+              <span
+                key={code}
+                title={code}
+                className="rounded border border-line-soft px-1.5 py-0.5 text-[11px] break-all"
+              >
+                {reasonText(code)}
+                <span className="num ml-1 opacity-65">{code}</span>
               </span>
             ))
           ) : (
@@ -252,6 +302,18 @@ export default function DataQuality() {
     [data, filter],
   )
 
+  // 展示层判断（不新增请求、不改默认参数）：未手选观察日时，接口按服务端自然日返回；
+  // 周末/非交易日的「未采集」是日历事实，不是数据缺失。显式指定日期始终优先。
+  const asOfWeekend = !date && isWeekendDate(data?.as_of)
+  const calendarNotTradeDay = (data?.items ?? []).some(
+    (item) => item.source === 'trade_calendar' && item.status === 'NOT_TRADE_DAY',
+  )
+  const latestObservation = (data?.items ?? []).reduce<string | null>((latest, item) => {
+    const value = item.latest_observation_date
+    if (!value) return latest
+    return !latest || value > latest ? value : latest
+  }, null)
+
   return (
     <Layout researchHost={false}>
     <div className="grid min-w-0 gap-4" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
@@ -261,7 +323,9 @@ export default function DataQuality() {
           loading
             ? '正在更新…'
             : data
-              ? `数据库 ${data.database ?? '—'} · 观察日 ${data.as_of} · ${data.quality_version ?? 'data-quality-v2'}`
+              ? `数据库 ${data.database ?? '—'} · 观察日 ${data.as_of}${
+                  date ? '（手选，优先）' : '（未手选=服务端自然日）'
+                } · ${data.quality_version ?? 'data-quality-v2'}`
               : undefined
         }
       >
@@ -276,6 +340,15 @@ export default function DataQuality() {
               className={`${FIELD_CLASS} w-[150px]`}
             />
           </label>
+          <button
+            type="button"
+            onClick={() => setDate('')}
+            disabled={!date}
+            title="清除手选日期，恢复接口默认（服务端自然日）；不会改变任何接口参数语义"
+            className="border border-line bg-ink-900 px-2 py-1 text-[12px] text-fg-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            恢复默认观察日
+          </button>
           <label className="grid gap-1">
             <span className="text-fg-dim">窗口</span>
             <select
@@ -310,7 +383,7 @@ export default function DataQuality() {
             只读诊断，不提供一键修复 / 回补
           </div>
         </div>
-        <div className="border-b border-line-soft px-4 py-2">
+        <div className="grid gap-2 border-b border-line-soft px-4 py-2">
           {sourceDate ? (
             <DateContextNotice
               sourceDate={sourceDate}
@@ -318,6 +391,28 @@ export default function DataQuality() {
               loaded={!loading && !error}
               targetId="quality-date-input"
             />
+          ) : null}
+          {!loading && !error && (asOfWeekend || calendarNotTradeDay) ? (
+            <div
+              data-quality-weekend-notice
+              className="num flex flex-wrap items-center gap-x-2 gap-y-1 border border-warn/40 bg-warn/5 px-2 py-1.5 text-[12px] text-fg-muted"
+            >
+              <span className="font-medium text-warn">
+                {date ? '手选观察日' : '未手选观察日'}：{data?.as_of} 为非交易日/周末
+              </span>
+              <span>
+                此时多项「未采集」是日历事实，不等于采集失败；仅以状态码与完成证明为准，不把它当真实零值。
+              </span>
+              {latestObservation ? (
+                <span className="text-fg-dim">来源最新观测日 {latestObservation}</span>
+              ) : null}
+              <span className="text-fg-dim">可在上方手选最近交易日查看实际覆盖（显式日期始终优先）。</span>
+            </div>
+          ) : null}
+          {!loading && !error && latestObservation && data?.as_of && latestObservation !== data.as_of ? (
+            <div className="num text-[11px] text-fg-dim">
+              观察日 {data.as_of} · 来源最新观测日 {latestObservation}（仅说明最近一次本地观测，不代表该观察日完整）
+            </div>
           ) : null}
         </div>
 
@@ -366,7 +461,7 @@ export default function DataQuality() {
         meta={
           <span className="num">
             {source} · {days} 日 · 时间线窗口 {timeline?.window_start ?? '—'} ~{' '}
-            {timeline?.window_end ?? '—'}
+            {timeline?.window_end ?? '—'}（独立于上方观察日，不随观察日变化）
           </span>
         }
       >
@@ -490,7 +585,9 @@ function ItemRow({
         <td className="num">{item.latest_observation_date ?? '—'}</td>
         <td className="!text-left text-[11px] text-fg-muted">
           <span className="break-words whitespace-normal" style={{ whiteSpace: 'normal' }}>
-            {item.reason_codes.join(' · ') || '—'}
+            {item.reason_codes.length
+              ? item.reason_codes.map((code) => `${reasonText(code)} [${code}]`).join(' · ')
+              : '—'}
           </span>
           {link ? (
             <Link className="ml-2 text-accent" to={link.to} onClick={(event) => event.stopPropagation()}>

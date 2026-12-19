@@ -228,7 +228,69 @@ interface RequestOptions {
   silent401?: boolean
 }
 
-async function request<T>(
+/* ------------------------------------------------------------------
+ * V5.4 H：并发只读 GET 的在途请求共享（dedupe）。
+ *
+ * 只对**已由后端源码确认只读、无副作用**且参数完全相同的并发读取共享同一个
+ * 在途 Promise；不引入跨请求缓存：
+ * - 请求 settle（成功/失败）立刻从表中移除 → 失败不长期缓存，下次/手动刷新重新请求；
+ * - key 带 `authEpoch`：登录、登出、重登、换账号（见 lib/auth.tsx 的 resetAuthScope）
+ *   都会自增代次，旧会话的迟到响应不会污染新会话；
+ * - 未列入白名单的路径（尤其任何可能触发外部取数/写库的 GET）保持原行为。
+ * ------------------------------------------------------------------ */
+const IN_FLIGHT_SAFE_GET_PATTERNS: RegExp[] = [
+  /^\/watchlist$/,
+  /^\/note\/summary\?/,
+  /^\/stock\/risk-badges\?/,
+]
+
+/** 身份切换事件名：由 lib/auth.tsx 派发，避免本模块与该文件形成循环依赖（也便于测试 mock client）。 */
+export const AUTH_SCOPE_EVENT = 'fupan:auth-scope-reset'
+
+let authEpoch = 0
+const inFlightReads = new Map<string, Promise<unknown>>()
+
+/** 身份代次切换（登录 / 登出 / 401 / 跨标签页同步）时更新；旧在途请求不再被新会话复用。 */
+export function resetAuthScope(): void {
+  authEpoch += 1
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(AUTH_SCOPE_EVENT, () => resetAuthScope())
+}
+
+/** 仅供测试/诊断：当前在途共享请求数。 */
+export function inFlightReadCount(): number {
+  return inFlightReads.size
+}
+
+function dedupeKeyFor(path: string, init?: RequestInit): string | null {
+  const method = (init?.method ?? 'GET').toUpperCase()
+  if (method !== 'GET') return null
+  if (!IN_FLIGHT_SAFE_GET_PATTERNS.some((pattern) => pattern.test(path))) return null
+  return `${authEpoch}:${path}`
+}
+
+function request<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  options: RequestOptions = {},
+): Promise<T> {
+  const key = dedupeKeyFor(path, init)
+  if (!key) return requestRaw<T>(path, init, timeoutMs, options)
+  const existing = inFlightReads.get(key)
+  if (existing) return existing as Promise<T>
+  const task = requestRaw<T>(path, init, timeoutMs, options)
+  inFlightReads.set(key, task as Promise<unknown>)
+  const cleanup = () => {
+    if (inFlightReads.get(key) === (task as Promise<unknown>)) inFlightReads.delete(key)
+  }
+  task.then(cleanup, cleanup)
+  return task
+}
+
+async function requestRaw<T>(
   path: string,
   init?: RequestInit,
   timeoutMs = DEFAULT_TIMEOUT_MS,

@@ -16,6 +16,7 @@ import { useSort } from '../lib/sort'
 import type { SortSpecs } from '../lib/sort'
 import { rememberStockList } from '../lib/stockNav'
 import type { TableColumn } from '../lib/tableClipboard'
+import { useWatchlist } from '../lib/watchlistContext'
 
 const WATCH_SORTS: SortSpecs<WatchlistRow> = {
   code: { value: (row) => row.code, first: 'asc' },
@@ -36,10 +37,13 @@ const WATCH_COPY_COLUMNS: TableColumn<WatchlistRow>[] = [
 ]
 
 export default function WatchlistPage() {
-  const [rows, setRows] = useState<WatchlistRow[]>([])
+  // V5.4 H：名单来自全站 WatchlistProvider（同一会话只发一次 GET /api/watchlist）；
+  // 增删事件会触发 Provider 刷新，页面不再自行重复拉取。
+  const watchlistValue = useWatchlist()
+  const rows = useMemo(() => watchlistValue.rows ?? [], [watchlistValue.rows])
   /** 风险角标：一次批量查（只读缓存，不触发外部请求） */
   const riskMap = useRiskBadges(useMemo(() => rows.map((row) => row.code), [rows]))
-  const [loading, setLoading] = useState(true)
+  const loading = !watchlistValue.loaded || Boolean(watchlistValue.loading)
   const [syncing, setSyncing] = useState(false)
   const [code, setCode] = useState('')
   // 「加入」请求进行中：连点按钮或连按回车不能发多个 POST
@@ -54,23 +58,11 @@ export default function WatchlistPage() {
    * 不能落进「自选池是空的」——那会把接口故障说成「你的自选没了」
    * （2026-10-23 前端审计 P1）。
    */
-  const [rowsError, setRowsError] = useState<string | null>(null)
+  const rowsError = watchlistValue.error ?? null
   const [notice, setNotice] = useState<string | null>(null)
 
-  const reload = useCallback(async () => {
-    setRowsError(null)
-    try {
-      setRows(await api.watchlist())
-    } catch (err) {
-      setRowsError((err as Error).message)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void reload()
-  }, [reload])
+  // 首轮取数与身份隔离由 WatchlistProvider 统一负责；增删后的刷新通过 refresh/事件完成。
+  const reload = watchlistValue.refresh
 
   const add = useCallback(async () => {
     const trimmed = code.trim()
@@ -225,7 +217,6 @@ export default function WatchlistPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setLoading(true)
                   void reload()
                 }}
                 className="mt-3 border border-line px-3 py-1 text-[13px] text-fg-muted transition-colors hover:border-fg-dim hover:text-fg"

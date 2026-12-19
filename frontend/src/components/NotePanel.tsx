@@ -114,6 +114,9 @@ export default function NotePanel({ tradeDate, delay = 420 }: NotePanelProps) {
   const [goodTags, setGoodTags] = useState<string[]>([])
   const [watchPoints, setWatchPoints] = useState('')
   const [saved, setSaved] = useState<Draft | null>(null)
+  // V5.4 H：只有「保存成功」才需要重取月度标签汇总；初始加载把 saved 从 null 填上服务端内容
+  // 不应再触发第二次顺序 /note/summary 请求（此前 deps 直接用 saved 会多打一次）。
+  const [saveVersion, setSaveVersion] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [summary, setSummary] = useState<NoteSummary | null>(null)
@@ -211,7 +214,7 @@ export default function NotePanel({ tradeDate, delay = 420 }: NotePanelProps) {
     return () => {
       cancelled = true
     }
-  }, [tradeDate, saved])
+  }, [tradeDate, saveVersion])
 
   // dirty：加载成功就与基线比；加载失败（saved 仍为 null）时退化成「有内容即视为改动」，
   // 但那种情况下面的保存按钮会被 loadFailed 直接禁用，不会用空值覆盖已有笔记
@@ -254,6 +257,7 @@ export default function NotePanel({ tradeDate, delay = 420 }: NotePanelProps) {
         plan_ids: [],
       })
       setSaved(draft)
+      setSaveVersion((prev) => prev + 1)
       clearDraft(key)
       setRestored(false)
     } catch (err) {
