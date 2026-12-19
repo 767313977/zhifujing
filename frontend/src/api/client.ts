@@ -892,10 +892,12 @@ export const api = {
   /**
    * 个股的 **DDE 与主力净流入**（iFinD 口径，日频，单位元）。
    *
-   * `days` 是「最近 N 个交易日」（后端 5~100，默认 60）。这两个指标只有 iFinD 有；
-   * 库里没有最近交易日的数据时后端会**现取一次**（花 1 次配额），之后读库。
+   * `days` 是「最近 N 个交易日」（后端 5~100，默认 60）。这两个指标只有 iFinD 有。
+   * V5.4 收尾（D06）：前端默认与所有刷新路径只发送 `live=0` 读取本地库，
+   * 不触发现取 iFinD（付费配额）与落库写入；后端 `live` 默认值冻结不变，
+   * 仅显式传 `live=true` 的调用方才允许按需现取。
    */
-  stockDde: (code: string, days = 60, live = true) =>
+  stockDde: (code: string, days = 60, live = false) =>
     request<StockDde>(
       `/stock/${encodeURIComponent(code)}/dde?days=${days}${live ? '' : '&live=0'}`,
     ),
