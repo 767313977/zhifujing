@@ -2065,6 +2065,25 @@ export default function AfterMarketTerminal() {
 
   const renderTrend = (compact: boolean) => {
     const env = envelopes.trend
+    // D07 / F05：历史时点可得性未证实（本地日线/RPS 无 available_at），历史回放时不输出依赖结论。
+    if (replayMode) {
+      return (
+        <div className="grid gap-1.5 p-2.5" data-trend-pit-blocked>
+          <div className="rounded-sm border border-warn/40 bg-warn/5 px-2 py-2 text-[11px] leading-5 text-fg-muted">
+            <div className="font-medium text-warn">
+              历史回放：F05 历史时点可得性未证实，已隐藏趋势候选结论
+            </div>
+            <div>
+              原因：本地日线与 RPS 历史表没有 available_at / 发布时刻字段，无法证明复盘日 D 当天已可见该数据；
+              仅在跟随最新交易日的盘后模式展示趋势研究结果。
+            </div>
+            <div className="num text-fg-dim">
+              复盘日 {reviewDate} · 日期校验与原有请求逻辑保持不变，本面板不输出任何候选结论。
+            </div>
+          </div>
+        </div>
+      )
+    }
     const rows = env.payload?.rows ?? []
     const metaLine =
       env.status === 'success' || env.status === 'empty'
@@ -2576,7 +2595,18 @@ export default function AfterMarketTerminal() {
           )}
         </div>
       )}
-      {bottomTab === 'trend' && renderTrendRows(false, 'max-h-[150px]')}
+      {bottomTab === 'trend' &&
+        (replayMode ? (
+          <div
+            data-bottom-trend-pit-blocked
+            className="px-2 py-3 text-[11px] leading-5 text-fg-muted"
+          >
+            历史回放：F05 历史时点可得性未证实（本地行情/RPS 无 available_at 记录），已隐藏研究结果结论；
+            复盘日 {reviewDate}。
+          </div>
+        ) : (
+          renderTrendRows(false, 'max-h-[150px]')
+        ))}
       {bottomTab === 'all' && renderRpsTab()}
       {bottomTab === 'history' && (
         <div className="grid gap-1">

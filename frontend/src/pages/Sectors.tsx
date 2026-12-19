@@ -66,9 +66,10 @@ function summaryOf(values: number[], boards: SectorQuote[]) {
   const average = values.length
     ? values.reduce((sum, value) => sum + value, 0) / values.length
     : null
-  const amount = boards.reduce((sum, board) => sum + (board.amount ?? 0), 0)
+  // V5.4 收尾（D05）：板块之间成分重叠，且成员快照可能缺失，跨板块 amount 简单相加
+  // 会重复计算、无法还原为市场成交额 —— 不再计算/展示该合计（保留每板块原始 amount）。
   const limitUps = boards.reduce((sum, board) => sum + (board.limit_up_count ?? 0), 0)
-  return { rising, falling, average, amount: amount || null, limitUps }
+  return { rising, falling, average, limitUps }
 }
 
 /** 板块排行各列的排序口径。
@@ -717,7 +718,6 @@ export default function Sectors() {
             <Stat label="上涨板块" value={fmtInt(summary.rising)} unit="个" tone="text-up" />
             <Stat label="下跌板块" value={fmtInt(summary.falling)} unit="个" tone="text-down" />
             <Stat label="平均涨跌幅" value={fmtPct(summary.average)} tone={toneOf(summary.average)} />
-            <Stat label="板块汇总成交额（含重复归属）" value={fmtAmount(summary.amount)} />
             <Stat
               label={taxonomy === 'kph_selected' ? '涨停股命中板块' : '口径'}
               value={taxonomy === 'kph_selected' ? fmtInt(summary.limitUps) : '开盘红板块行情'}
@@ -728,8 +728,8 @@ export default function Sectors() {
         )}
         {!rankingError && (
           <div className="text-[11px] leading-4 text-fg-dim" data-sector-amount-note>
-            板块汇总成交额为所选分类下各板块 amount 简单相加：同一股票可同时属于多个板块，存在重复归属，
-            统计范围待核实，不能与沪深两市成交额直接比较（未新增去重业务指标）。
+            成交额仅按板块分别展示，不提供跨板块合计：板块成分存在重叠（同一股票可属于多个板块），
+            且成分快照可能缺失，简单相加会重复计算且无法去重；市场成交额请参考沪深两市口径。
           </div>
         )}
 

@@ -363,6 +363,8 @@ export default function Research() {
   }
 
   const returned = data?.rows.length ?? 0
+  // D07 / F05：历史时点可得性未证实（行情/RPS/板块结果表无 available_at 记录）→ 隐藏历史依赖结论。
+  const pitBlocked = Boolean(data?.data_latest && data.trade_date && data.trade_date < data.data_latest)
 
   return (
     <Layout researchHost={false}>
@@ -374,9 +376,11 @@ export default function Research() {
             {waiting
               ? '正在更新…'
               : data
-                ? `${data.trade_date ?? '—'} · 返回 ${returned} · 命中 ${shown}${
-                    data.coverage?.candidates != null ? ` · 候选 ${data.coverage.candidates}` : ''
-                  }${data.coverage?.with_members != null ? ` · 有成分 ${data.coverage.with_members}` : ''}`
+                ? pitBlocked
+                  ? `${data.trade_date ?? '—'} · 历史时点可得性未证实，结论已隐藏`
+                  : `${data.trade_date ?? '—'} · 返回 ${returned} · 命中 ${shown}${
+                      data.coverage?.candidates != null ? ` · 候选 ${data.coverage.candidates}` : ''
+                    }${data.coverage?.with_members != null ? ` · 有成分 ${data.coverage.with_members}` : ''}`
                 : '—'}
           </span>
         }
@@ -432,6 +436,20 @@ export default function Research() {
             历史数据：结果截至 {data.trade_date}，库内最新 {data.data_latest}；这不是最新盘后结果。
           </div>
         )}
+        {pitBlocked && (
+          <div
+            data-research-pit-blocked
+            className="mt-2 rounded border border-line border-l-2 border-l-warn bg-ink-900 px-3 py-2 text-[12px] leading-5 text-fg-muted"
+          >
+            <div className="font-medium text-warn">
+              F05 历史时点可得性未证实：已隐藏 {data?.trade_date} 的趋势 / 低吸 / 板块研究结论
+            </div>
+            <div>
+              原因：本地日线、RPS 与板块结果表没有 available_at / 发布时刻字段，无法证明该复盘日当时已可见；
+              仅保留数据日期与覆盖元信息供核对。请使用跟随最新交易日的盘后结果，或等待具备批次可得时间的数据层变更。
+            </div>
+          </div>
+        )}
         {dataProblem && (
           <div className="mt-2 rounded border border-line border-l-2 border-l-warn bg-ink-900 px-3 py-2 text-[12px] text-warn">
             {problemText || '当前日期的研究数据不完整，无法给出可靠结论'}
@@ -483,18 +501,18 @@ export default function Research() {
             </div>
           </div>
         )}
-        {!waiting && !error && data && data.rows.length === 0 && (
+        {!waiting && !error && data && !pitBlocked && data.rows.length === 0 && (
           <div className="py-6 text-center text-fg-muted">
             {dataProblem
               ? problemText || '当前日期无法生成结果（研究数据不完整）'
               : '当前日期没有可展示的数据（或数据覆盖不足）'}
           </div>
         )}
-        {!waiting && !error && data && data.rows.length > 0 && shown === 0 && (
+        {!waiting && !error && data && !pitBlocked && data.rows.length > 0 && shown === 0 && (
           <div className="py-6 text-center text-fg-muted">没有匹配「{keyword}」的条目</div>
         )}
 
-        {!waiting && tab === 'trend' && data && shown > 0 && (
+        {!waiting && tab === 'trend' && data && shown > 0 && !pitBlocked && (
           <OverflowRegion label="趋势研究表" className="mt-3">
             <div className="flex justify-end px-3 py-2">
               <TableCopyActions rows={trendRows} columns={TREND_COPY_COLUMNS} />
@@ -581,7 +599,7 @@ export default function Research() {
           </OverflowRegion>
         )}
 
-        {!waiting && tab === 'low' && data && shown > 0 && (
+        {!waiting && tab === 'low' && data && shown > 0 && !pitBlocked && (
           <OverflowRegion label="低位启动表" className="mt-3">
             <div className="flex justify-end px-3 py-2">
               <TableCopyActions rows={lowRows} columns={LOW_COPY_COLUMNS} />
@@ -654,7 +672,7 @@ export default function Research() {
           </OverflowRegion>
         )}
 
-        {!waiting && tab === 'sector' && data && shown > 0 && (
+        {!waiting && tab === 'sector' && data && shown > 0 && !pitBlocked && (
           <OverflowRegion label="板块状态表" className="mt-3">
             <table className="grid-table min-w-full text-[12px]">
               <thead>

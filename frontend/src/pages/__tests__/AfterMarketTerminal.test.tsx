@@ -669,7 +669,8 @@ test('历史日期切换：逐面板按 D 取数、K线截断、自选遮蔽、R
   await waitFor(() => expect(panel('overview').textContent).toContain('3100.25'))
   expect(panel('overview').textContent).toContain(`数据日 ${D0}`)
   expect(panel('heatmap').textContent).toContain('+3.50%')
-  expect(panel('trend').textContent).toContain(`合成电池-${D0}`)
+  expect(panel('trend').textContent).toContain('F05 历史时点可得性未证实')
+  expect(panel('trend').querySelectorAll('[data-trend-row]').length).toBe(0)
   expect(panel('risk').textContent).toContain(`合成炸板-${D0}`)
   expect(panel('risk').textContent).toContain(`合成跌停-${D0}`)
   expect(panel('note').textContent).toContain(`合成市场观点-${D0}`)
@@ -743,7 +744,8 @@ test('D01：D1→D2 切换时旧 payload 立即清除，慢面板显示加载且
   await waitFor(() => {
     expect(panel('breadth').textContent).toContain('45')
     expect(panel('heatmap').textContent).toContain('+2.50%')
-    expect(panel('trend').textContent).toContain(`合成电池-${D1}`)
+    expect(panel('trend').textContent).toContain('F05 历史时点可得性未证实')
+    expect(panel('trend').querySelectorAll('[data-trend-row]').length).toBe(0)
     expect(panel('note').textContent).toContain(`合成市场观点-${D1}`)
   })
 })
@@ -1044,7 +1046,9 @@ test('D13：历史回放的快速研究/详情静默跳转禁用，显式退出�
   const trendPanel = panel('trend')
   expect(trendPanel.querySelector('a[href="/stock/300750"]')).toBeNull()
   expect(within(trendPanel).queryByRole('button', { name: '快速研究 300750' })).toBeNull()
-  expect(within(trendPanel).getAllByText('研').some((el) => el.getAttribute('aria-disabled') === 'true')).toBe(true)
+  // D07：历史回放隐藏趋势结论（F05 时点可得性未证实），不再存在可点击/禁用的研究按钮
+  expect(trendPanel.querySelector('[data-trend-pit-blocked]')).not.toBeNull()
+  expect(trendPanel.querySelectorAll('[data-trend-row]').length).toBe(0)
   expect(panel('kline').textContent).toContain('历史回放：个股详情/分析/研究抽屉为最新口径，已禁止静默跳转')
   expect(within(panel('kline')).getByRole('link', { name: '退出历史回放，查看最新个股详情' }).getAttribute('href')).toBe('/stock/600000')
   expect(within(panel('kline')).getByRole('link', { name: '退出历史回放，查看最新个股分析' }).getAttribute('href')).toBe('/stock-analysis?code=600000')
@@ -1188,7 +1192,12 @@ function expectResearchBlocked() {
   expect(document.querySelectorAll('button[aria-label^="快速研究"]').length).toBe(0)
   const trendPanel = panel('trend')
   expect(trendPanel.querySelector('a[href^="/stock/"]')).toBeNull()
-  expect(within(trendPanel).getAllByText('研').some((el) => el.getAttribute('aria-disabled') === 'true')).toBe(true)
+  if (trendPanel.querySelector('[data-trend-pit-blocked]')) {
+    // 历史回放（F05 未证实）：趋势结论整体隐藏，无研究入口
+    expect(trendPanel.querySelectorAll('[data-trend-row]').length).toBe(0)
+  } else {
+    expect(within(trendPanel).getAllByText('研').some((el) => el.getAttribute('aria-disabled') === 'true')).toBe(true)
+  }
 }
 
 test('N01a latest pending→history→latest（成功迟到）：可重新进入最新且不重复无参 overview', async () => {
@@ -1414,7 +1423,9 @@ test('N06 双显式日期切换：最早 layout commit 与连续 MutationObserve
   renderTerminal(`/terminal?date=${D1}`)
   await waitForTerminalReady(D1, '3 bars')
   fireEvent.click(screen.getByRole('button', { name: '研究结果' }))
-  await waitFor(() => expect(panel('bottom').textContent).toContain(`合成电池-${D1}`))
+  await waitFor(() => expect(panel('bottom').textContent).toContain('F05 历史时点可得性未证实'))
+  expect(panel('bottom').querySelector('[data-bottom-trend-pit-blocked]')).not.toBeNull()
+  expect(panel('bottom').textContent).not.toContain(`合成电池-${D1}`)
   const board = panel('heatmap').querySelector<HTMLButtonElement>('[data-heat-board="BK001"]')
   expect(board).not.toBeNull()
   fireEvent.mouseEnter(board!)
@@ -1457,8 +1468,11 @@ test('N06 双显式日期切换：最早 layout commit 与连续 MutationObserve
   })
   await waitFor(() => expect(panel('overview').textContent).toContain('3100.25'))
   expect(panel('overview').textContent).toContain(`数据日 ${D0}`)
-  expect(panel('trend').textContent).toContain(`合成电池-${D0}`)
-  expect(panel('bottom').textContent).toContain(`合成电池-${D0}`)
+  expect(panel('trend').textContent).toContain(`复盘日 ${D0}`)
+  expect(panel('trend').textContent).toContain('F05 历史时点可得性未证实')
+  expect(panel('trend').querySelectorAll('[data-trend-row]').length).toBe(0)
+  expect(panel('bottom').textContent).toContain(`复盘日 ${D0}`)
+  expect(panel('bottom').textContent).not.toContain(`合成电池-${D0}`)
   expect(panel('heatmap').querySelector('[role="tooltip"]')).toBeNull()
   expect(panel('kline').textContent).toContain(`截止 ${D0}`)
   expect(screen.getByTestId('kline-chart').getAttribute('data-dates')).toBe('2026-11-02,2026-11-03')
@@ -1490,20 +1504,23 @@ test('N07 D1→D2→D3→D1 反序响应：终态只呈现最后一次选择', a
   d2Overview.resolve(overviewPayload(LATEST))
   d2Trend.resolve(trendPayload(LATEST))
   await waitFor(() => expect(panel('overview').textContent).toContain('3200.50'))
-  await waitFor(() => expect(panel('trend').textContent).toContain(`合成电池-${LATEST}`))
+  // 显式日期（即使等于最新交易日）仍为历史回放：F05 未证实 → 隐藏趋势结论，只保留复盘日标识
+  await waitFor(() => expect(panel('trend').textContent).toContain(`复盘日 ${LATEST}`))
+  expect(panel('trend').querySelectorAll('[data-trend-row]').length).toBe(0)
 
   d1Overview.resolve(overviewPayload(D1))
   d1Trend.resolve(trendPayload(D1))
   await new Promise((resolve) => setTimeout(resolve, 30))
   expect(panel('overview').textContent).toContain('3200.50')
   expect(panel('overview').textContent).not.toContain('3150.50')
-  expect(panel('trend').textContent).toContain(`合成电池-${LATEST}`)
-  expect(panel('trend').textContent).not.toContain(`合成电池-${D1}`)
+  expect(panel('trend').textContent).toContain(`复盘日 ${LATEST}`)
+  expect(panel('trend').textContent).not.toContain(`复盘日 ${D1}`)
 
   fireEvent.change(screen.getByLabelText('复盘交易日'), { target: { value: D0 } })
   await waitForTerminalReady(D0, '2 bars')
   expect(panel('overview').textContent).toContain('3100.25')
-  expect(panel('trend').textContent).toContain(`合成电池-${D0}`)
+  expect(panel('trend').textContent).toContain(`复盘日 ${D0}`)
+  expect(panel('trend').textContent).not.toContain(`合成电池-${D0}`)
 })
 
 test('N08 无效日期、历史返回/浏览器导航：不隐藏为旧值、不请求面板', async () => {
@@ -2247,4 +2264,12 @@ test('V5.4 历史回放：键盘方向键移动日期焦点，固定/跟随模�
   fireEvent.click(within(nav).getByRole('button', { name: '回到最新交易日' }))
   await waitFor(() => expect(nav.querySelector('[data-history-mode="latest"]')).not.toBeNull())
   await waitFor(() => expect(document.activeElement?.textContent).toContain('SELECTED REVIEW DAY'))
+})
+
+test('D07：历史回放时趋势候选因 F05 时点可得性未证实而隐藏结论并注明原因', async () => {
+  renderTerminal(`/terminal?date=${D0}&workspace=trend`)
+  await waitFor(() => expect(panel('trend').textContent).toContain('F05 历史时点可得性未证实'))
+  expect(panel('trend').querySelector('[data-trend-pit-blocked]')).not.toBeNull()
+  expect(panel('trend').querySelectorAll('[data-trend-row]').length).toBe(0)
+  expect(panel('trend').textContent).not.toContain('技术特征符合')
 })

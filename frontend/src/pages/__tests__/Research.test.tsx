@@ -452,4 +452,16 @@ describe('P0.2 研究页面', () => {
       ),
     )
   })
+
+  it('D07：历史日期 F05 时点可得性未证实时隐藏研究结论并注明原因', async () => {
+    vi.mocked(researchApi.trend).mockResolvedValue(
+      trendOut([trendRow({ name: '历史隐藏样本' })], '2026-10-09'),
+    )
+    renderPage()
+    await screen.findByText(/历史数据：结果截至 2026-09-24/)
+    const blocked = document.querySelector('[data-research-pit-blocked]')
+    expect(blocked).not.toBeNull()
+    expect(blocked?.textContent).toContain('F05 历史时点可得性未证实')
+    expect(screen.queryByText('历史隐藏样本')).toBeNull()
+  })
 })
