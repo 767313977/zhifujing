@@ -407,8 +407,9 @@ export default function StockDetail() {
       // DDE 同理 —— 它的失败原因后端会放在 note 里，这里兜住的只是传输/服务端层面的错。
       // 兜住之后要**记下失败原因**：`dde` 变 null 既可能是「请求失败」也可能是「本来没数据」，
       // 不区分就会被下面同一句文案盖住（2026-10-10 修）
-      // V5.4 收尾 D06：默认显式传 live=0，只读本地 StockDde，不触发 iFinD 现取/配额/落库。
-      const ddeRequest = api.stockDde(target).then(
+      // V5.4 收尾 D06：显式传 live=false（URL live=0），只读本地 StockDde，
+      // 不触发 iFinD 现取/配额/落库；函数签名默认值保持契约检查要求不变。
+      const ddeRequest = api.stockDde(target, 60, false).then(
         (data) => ({ data, error: null as string | null }),
         // 404 = 这只票还没有 DDE 数据（正常空态），交给下面的「暂无数据」分支；
         // 5xx/超时才记成失败（2026-10-23 统一 404 语义）
