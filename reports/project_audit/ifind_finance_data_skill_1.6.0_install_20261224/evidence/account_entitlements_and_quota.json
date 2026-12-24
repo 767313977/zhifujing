@@ -1,0 +1,12 @@
+{
+  "checked_at": "2026-12-24T15:38:21.030Z",
+  "catalog": {
+    "answer": "当前支持以下帮助接口：\n\n1. 用户权益查询\n接口名称：get_account_entitlements\n查询内容：当前账号的权益类型、功能支持情况及用量/QPS上限。\ncall调用方式：\n{\"mode\":\"call\",\"params\":{\"function_name\":\"get_account_entitlements\"}}\nparams只需填写function_name，无其他业务入参。\n\n2. 用量余额查询\n接口名称：get_account_quota_balance\n查询内容：当月通用请求、CSV生成及专项工具的剩余次数和预期刷新日期。\ncall调用方式：\n{\"mode\":\"call\",\"params\":{\"function_name\":\"get_account_quota_balance\"}}\nparams只需填写function_name，无其他业务入参。\n\n3. 产品权限划分查询\n接口名称：get_product_users_entitlements\n查询内容：查询当前版本同花顺iFinD金融数据MCP产品针对不同用户类型的权益详情，以及不同权限的具体功能限制说明。\ncall调用方式：\n{\"mode\":\"call\",\"params\":{\"function_name\":\"get_product_users_entitlements\"}}\nparams只需填写function_name，无其他业务入参。\n\n4. 常见问答查询\n接口名称：get_FAQs\n查询内容：获取同花顺iFinD金融数据MCP产品常见问题及解答，涉及产品功能、数据范围、使用技巧、权益计费等多方面内容。\ncall调用方式：\n{\"mode\":\"call\",\"params\":{\"function_name\":\"get_FAQs\"}}\nparams只需填写function_name，无其他业务入参。\n\n5. 工具使用指南查询\n接口名称：get_tool_using_tips\n查询内容：获取MCP工具在调用过程中容易遇到的问题提示，包括工具选择逻辑、边界问题判断、特定工具详细使用说明、易导致请求失败的误区等。\ncall调用方式：\n{\"mode\":\"call\",\"params\":{\"function_name\":\"get_tool_using_tips\"}}\nparams只需填写function_name，无其他业务入参。"
+  },
+  "get_account_entitlements": {
+    "answer": "您的账号权益类型为：个人基础版。\n月度MCP通用请求上限：3000次；通用请求QPS：5。\n快查旗下工具：每个工具50次/月；法智旗下工具：每个工具50次/月。\n支持CSV下载：5次/月，单次最多2000个单元格。\n高频实时行情额外QPS：不支持，在通用QPS之外，仅用于高频实时行情类工具。\nEDB指标搜索上限：20次/月。"
+  },
+  "get_account_quota_balance": {
+    "answer": "您的账号权益类型为：个人基础版。\n当月MCP通用请求剩余：4647次。\nCSV生成剩余：5次。\n\n专项工具剩余次数：\nsearch_edb（EDB指标搜索）：20次。\nsearch_securities（智能证券筛选）：不限。\ncase_search（法律案例搜索）：50次。\ncase_browser（法律案例浏览）：50次。\nlegal_article_search（法律条文搜索）：50次。\nlaw_content_visit（法律条文查询）：50次。\nlegal_practical_search（法律实践搜索）：50次。\nwebpage_visit（法律页面查询）：50次。\nkuaicha_tool_discover（快查工商企业接口搜索）：50次。\nkuaicha_tool_call（快查工商企业接口调用）：50次。\nmarket_statistics（市场统计报表查询）：不限。\n\n以上额度预期于2027-01-01 00:00（北京时间）刷新。"
+  }
+}

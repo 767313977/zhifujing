@@ -1,0 +1,13 @@
+# 临时自检脚本清理记录
+已删除的临时文件（均由本轮创建）：
+- C:\Users\76731\AppData\Local\Temp\__skill_selfcheck.js
+- C:\Users\76731\AppData\Local\Temp\__skill_alltools.js
+- C:\Users\76731\AppData\Local\Temp\__skill_entitlements.js
+- C:\Users\76731\AppData\Local\Temp\__skill_prodentitle.js
+- C:\Users\76731\AppData\Local\Temp\ifind_verify_files.py
+- C:\Users\76731\AppData\Local\Temp\ifind_extract_160\（临时解压目录）
+- C:\Users\76731\.trae-cn\skills\ifind-finance-data\scripts\__pycache__\（py_compile 产物）
+保留（非自检脚本，用于回滚/留档）：
+- C:\Users\76731\AppData\Local\Temp\ifind-skill.zip（官方安装包）
+- C:\Users\76731\AppData\Local\Temp\ifind_skill_backup_v150_20261224\（旧版备份）
+复查结果：C:\Users\76731\AppData\Local\Temp\__skill_* 无残留。

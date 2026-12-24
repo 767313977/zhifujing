@@ -1,0 +1,5 @@
+本任务未修改 fupan 仓库代码/数据库/前端。
+外部改动仅限：
+- 安装 C:\Users\76731\.trae-cn\skills\ifind-finance-data (v1.6.0, 覆盖旧版 v1.5.0)
+- 写入 config/mcp_config.json (auth_token 从旧版迁移) 与 config/skill_env_config.json (agent_name=trae)
+- 旧版备份：C:\Users\76731\AppData\Local\Temp\ifind_skill_backup_v150_20261224

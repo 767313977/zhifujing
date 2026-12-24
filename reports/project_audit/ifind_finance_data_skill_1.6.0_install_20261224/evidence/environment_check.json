@@ -1,0 +1,22 @@
+{
+  "checked_at": "2026-12-24 23:38:41 +0800",
+  "os": "Windows 10.0.26300.10253 (Microsoft Windows, Git Bash)",
+  "requested_skills_dir": "C:\\Users\\76731\\.trae\\skills",
+  "requested_skills_dir_exists": false,
+  "actual_trae_cn_root": "C:\\Users\\76731\\.trae-cn",
+  "actual_skills_dir": "C:\\Users\\76731\\.trae-cn\\skills",
+  "actual_skills_dir_exists": true,
+  "skills_entries": [
+    "engineering-bid-writer",
+    "gh-cli",
+    "git-commit",
+    "ifind-finance-data"
+  ],
+  "node": "v24.19.0",
+  "npm": "11.17.0",
+  "python": "3.14.7",
+  "zip_source_url": "https://s.thsi.cn/cd/ifind-java-ds-bff-web-container/ifind-mcp-web/skills/ifind-finance-data-1.6.0.zip",
+  "zip_path": "C:\\Users\\76731\\AppData\\Local\\Temp\\ifind-skill.zip",
+  "zip_bytes": 41716,
+  "zip_sha256": "b22e1f2e086c8655d102e214463fe250b7a48fb61bc0238a751e186fcca5aa85"
+}

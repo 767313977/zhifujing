@@ -1,0 +1,3 @@
+Installed ifind-finance-data SKILL 1.6.0 to C:\Users\76731\.trae-cn\skills\ifind-finance-data (replaced v1.5.0 with backup).
+Migrated existing auth_token into config/mcp_config.json; set config/skill_env_config.json agent_name=trae.
+Verified via listTools('stock') and all 13 server types (67 tools).

@@ -1,0 +1,24 @@
+{
+  "checked_at": "2026-12-24 23:38:41 +0800",
+  "config_path": "C:\\Users\\76731\\.trae-cn\\skills\\ifind-finance-data\\config\\mcp_config.json",
+  "keys": [
+    "auth_token"
+  ],
+  "auth_token_placeholder": false,
+  "auth_token_length": 930,
+  "auth_token_masked": "***feYg",
+  "auth_token_sha256_first12": "badeb3c4263c",
+  "has_leading_or_trailing_space": false,
+  "migrated_from_v1.5.0_and_identical": true,
+  "skill_env_config": {
+    "agent_name": "trae"
+  },
+  "other_mcp_configs": {
+    "touched": false,
+    "note": "only skill-internal config/config was written; TRAE plugin/mcp configs were not modified",
+    "plugin_config_json_mtime": "2026-12-24 20:07:35 (before install)",
+    "installed_plugins_json_mtime": "2026-12-24 20:07:35 (before install)",
+    "skill_config_json_mtime": "2026-10-15 09:53:49 (before install)",
+    "existing_ifind_plugin": "trae-remote-official:ifind 1.5.1 (untouched)"
+  }
+}

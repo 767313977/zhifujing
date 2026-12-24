@@ -1,0 +1,129 @@
+{
+  "installed_at": "2026-12-24 23:38:41 +0800",
+  "install_dir": "C:\\Users\\76731\\.trae-cn\\skills\\ifind-finance-data",
+  "skill_version": "1.6.0",
+  "source_zip_sha256": "b22e1f2e086c8655d102e214463fe250b7a48fb61bc0238a751e186fcca5aa85",
+  "source_zip_bytes": 41716,
+  "zip_integrity_testzip": "OK",
+  "file_count": 23,
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 1556,
+      "sha256": "4f63726247095f247b16cfc72d7eac6be1cdc28208553e35dfeb4ec7f4030a74"
+    },
+    {
+      "path": "SKILL.md",
+      "bytes": 14365,
+      "sha256": "1d5895114b7c38d03c7606133fea9a470dc6633d1256468657f6a7c2b9b08ae8"
+    },
+    {
+      "path": "config/mcp_config.json",
+      "bytes": 952,
+      "sha256": "ea562bf92b9be0efe23e4a2a2af0c11cbeb60783909245b2ff8a4cf2b0085db3"
+    },
+    {
+      "path": "config/skill_env_config.json",
+      "bytes": 26,
+      "sha256": "19a9081ab38827f82804d103c904495a65af561e2f86b2f26c292debe8f683e5"
+    },
+    {
+      "path": "references/bond.md",
+      "bytes": 2928,
+      "sha256": "5335b5114f9f40396dd7bc1ac995ef39ee7b773f9b2fa4811ce6b8628528fdbe"
+    },
+    {
+      "path": "references/cn_stock.md",
+      "bytes": 3778,
+      "sha256": "e864058c1f1ab249980a9bd3fb7dd1c8a596ba6790f73701f84ba1a702fc0f9a"
+    },
+    {
+      "path": "references/edb.md",
+      "bytes": 1428,
+      "sha256": "c6e77199307c5f4dedafeb81dc52e8f2adac61ce7cd902e1b6990f0fd971e6fd"
+    },
+    {
+      "path": "references/enterprise.md",
+      "bytes": 4005,
+      "sha256": "bbb2764babc963baf315c1a4d81257c5b8e172afd0672f8eafa2aa40421fbc8f"
+    },
+    {
+      "path": "references/fund.md",
+      "bytes": 3503,
+      "sha256": "3cc3d27e5520a23b3660cf563b1e185f931e356b7208b27c35213fa0017eb354"
+    },
+    {
+      "path": "references/future.md",
+      "bytes": 2186,
+      "sha256": "f9ed94691628a4f10057a5423e548172529595d09f5d72deed616476706d63d9"
+    },
+    {
+      "path": "references/global_stock.md",
+      "bytes": 2697,
+      "sha256": "ec37c0e8615aa599a4796ae6761d75831322636bde6259b275708776223a1cf1"
+    },
+    {
+      "path": "references/help.md",
+      "bytes": 2903,
+      "sha256": "a1184ed5cece7443a276a56f668e963234164c1f7a8aae7534e85a9d4788b5a0"
+    },
+    {
+      "path": "references/index.md",
+      "bytes": 2192,
+      "sha256": "33c13670d39016984714898599d5c190c5718430f415a3faade80d1cc2e6e775"
+    },
+    {
+      "path": "references/law.md",
+      "bytes": 4836,
+      "sha256": "2f52f2d5143ef70c210e83960cf7525ea96df5d65e41fe2c4a84423985a5b92b"
+    },
+    {
+      "path": "references/market_statistics.md",
+      "bytes": 2481,
+      "sha256": "2f95310e58b09aa108cd799f8fa2fb46eb59cefe28b3c5852dc1dfdef125af5b"
+    },
+    {
+      "path": "references/news_notices.md",
+      "bytes": 2313,
+      "sha256": "a58913acdb9890441f4144febc3495d7fdbb4ff26f4b77bdd3304aa40a82dd30"
+    },
+    {
+      "path": "references/quotes.md",
+      "bytes": 4376,
+      "sha256": "c5ad2883283c63cd6ca66fc2827e05a6e904c32bc114ca57f2467b380ac102af"
+    },
+    {
+      "path": "references/security_market.md",
+      "bytes": 1623,
+      "sha256": "e8e0e0bb73f9bfc49f50de8327bb5c92f2b5bb4ac514321e89decf9acd04718d"
+    },
+    {
+      "path": "references/security_sections.md",
+      "bytes": 1712,
+      "sha256": "fb40992d873d8474f604d9d8717f3ccfb699d5f37245ebcf30f7c9e39008858e"
+    },
+    {
+      "path": "references/version.md",
+      "bytes": 3007,
+      "sha256": "ce49e358bb677901878e9c1ac1b2b9b97d1dfd4c0b80d8d8d2da8ecc030b054c"
+    },
+    {
+      "path": "references/watchlist.md",
+      "bytes": 3244,
+      "sha256": "c7178139419ee9fe48b688c8df4a562647337c868f2d7f013058ff979d747850"
+    },
+    {
+      "path": "scripts/call-node.js",
+      "bytes": 8504,
+      "sha256": "ede50f90ede974a32fc90d7a0bcf73f6be67f3b1a36c5799b51ec4149b69792e"
+    },
+    {
+      "path": "scripts/call.py",
+      "bytes": 6222,
+      "sha256": "b0fb25ff3da48fb3388d24b7d6bc7e7b4b335a672b1e1d0c366518202a7ab16b"
+    }
+  ],
+  "backup_of_old_v1.5.0": "C:\\Users\\76731\\AppData\\Local\\Temp\\ifind_skill_backup_v150_20261224",
+  "backup_files": 17,
+  "note": "config/mcp_config.json contains auth_token; only its sha256 is recorded, content not archived"
+}
