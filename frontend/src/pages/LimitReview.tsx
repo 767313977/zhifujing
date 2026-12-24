@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, isNoDataError } from '../api/client'
 import type {
   LimitPool,
+  LimitStock,
   LimitThemes,
   PromotionFunnel as PromotionFunnelData,
   PromotionFunnelDateItem,
   PromotionSeries,
+  SectorRanking,
 } from '../api/types'
 import Alert from '../components/Alert'
 import EChart from '../components/EChart'
@@ -59,10 +61,10 @@ export default function LimitReview() {
   const [promotion, setPromotion] = useState<PromotionSeries | null>(null)
   const [promotionError, setPromotionError] = useState<string | null>(null)
   const [themes, setThemes] = useState<LimitThemes | null>(null)
-  // 点题材标签筛选涨停明细，null 表示不筛
+  // 点概念标签筛选涨停明细，null 表示不筛（与「今日题材共振」共用同一个筛选态）
   const [themeFilter, setThemeFilter] = useState<string | null>(null)
-  // 点行业标签再筛一层（同花顺行业口径，与上面的开盘啦板块是两个维度），null 表示不筛
-  const [industryFilter, setIndustryFilter] = useState<string | null>(null)
+  // 开盘啦精选板块当日强度/涨幅：给概念分类排序与组头用（与涨停天梯是同一批板块名）
+  const [ranking, setRanking] = useState<SectorRanking | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [view, setView] = useState<'review' | 'funnel'>('review')
@@ -97,22 +99,25 @@ export default function LimitReview() {
       setLoading(true)
       setError(null)
       setThemeFilter(null)
-      setIndustryFilter(null)
       try {
-        const [up, brokenPool, themeData] = await Promise.all([
+        const [up, brokenPool, themeData, rankData] = await Promise.all([
           api.limitPool('up', target),
           api.limitPool('broken', target),
           api.limitThemes(target).catch(() => null),
+          // 概念强度/涨幅来自板块排行接口；取不到不影响主数据，按概念家数排序兜底
+          api.sectorRanking('kph_selected', target).catch(() => null),
         ])
         if (isStale()) return
         setPool(up)
         setBroken(brokenPool)
         setThemes(themeData)
+        setRanking(rankData)
       } catch (err) {
         if (isStale()) return
         setPool(null)
         setBroken(null)
         setThemes(null)
+        setRanking(null)
         // 404 = 这个交易日还没有涨停池数据（非交易日 / 尚未采集）→ 空态；
         // 只有 5xx / 超时 / 断网才显示红条（2026-10-23 统一 404 语义）
         setError(isNoDataError(err) ? null : (err as Error).message)
@@ -129,6 +134,7 @@ export default function LimitReview() {
     setPool(null)
     setBroken(null)
     setThemes(null)
+    setRanking(null)
     void load(date, () => stale)
     return () => {
       stale = true
@@ -191,55 +197,114 @@ export default function LimitReview() {
     return map
   }, [themes])
 
+  /** 未归到概念的票在分组里的落点（极少：涨停天梯没给板块名）。 */
+  const UNGROUPED_CONCEPT = '未归类'
+
   /**
-   * 行业筛选条的**基数**：先应用**题材**（开盘啦板块）筛选、但**不含行业**本身。
-   *
-   * 为什么不是「当日全部涨停股」：那样 chip 上的家数不随题材变 —— 会出现
-   * 「点了题材『芯片』后，行业『银行』写着 5 只、点进去却是 0 只」。以题材筛后的
-   * 集合为基数，家数就等于「点下去真能看到几只」，也顺带避免了筛出空结果。
+   * 概念强度 / 涨幅映射（来自开盘啦精选板块排行，与涨停天梯同一批板块名）。
+   * 只用于排序与组头展示；排行取不到时保持 null，排序按家数兜底。
    */
-  const industryBase = useMemo(
+  const conceptMeta = useMemo(() => {
+    const map = new Map<string, { strength: number | null; pct_chg: number | null }>()
+    for (const board of ranking?.boards ?? []) {
+      map.set(board.name, { strength: board.strength, pct_chg: board.pct_chg })
+    }
+    return map
+  }, [ranking])
+
+  /**
+   * 概念分类条的数据（2026-12-24 由「行业」改为「概念」）：
+   * 按涨停股的 `board`（开盘啦精选板块 = 概念）聚合家数，再按概念强度降序 ——
+   * 强度取不到时用家数兜底，最后按名字稳定排序。
+   */
+  const conceptCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const stock of stocks) {
+      if (!stock.board) continue
+      counts.set(stock.board, (counts.get(stock.board) ?? 0) + 1)
+    }
+    return [...counts.entries()]
+      .map(([name, count]) => ({
+        name,
+        count,
+        strength: conceptMeta.get(name)?.strength ?? null,
+        pct_chg: conceptMeta.get(name)?.pct_chg ?? null,
+      }))
+      .sort((a, b) => {
+        const sa = a.strength ?? Number.NEGATIVE_INFINITY
+        const sb = b.strength ?? Number.NEGATIVE_INFINITY
+        if (sa !== sb) return sb - sa
+        if (a.count !== b.count) return b.count - a.count
+        return a.name.localeCompare(b.name, 'zh')
+      })
+  }, [stocks, conceptMeta])
+
+  const hasConcepts = conceptCounts.length > 0
+
+  /**
+   * 筛选后要展示的涨停股：按概念（开盘啦精选板块）筛。
+   * 优先看 `stock.board`（涨停池接口直接带），`themeIndex` 作兜底；
+   * 概念数据还没采到时（当天 17:30 前）`themeFilter` 必为 null，直接全量。
+   */
+  const visibleStocks = useMemo(
     () =>
       themeFilter
-        ? stocks.filter((stock) => themeIndex[stock.code]?.includes(themeFilter))
+        ? stocks.filter(
+            (stock) =>
+              stock.board === themeFilter ||
+              themeIndex[stock.code]?.includes(themeFilter),
+          )
         : stocks,
     [stocks, themeFilter, themeIndex],
   )
 
-  /** 按**同花顺行业**聚合今日涨停家数（给涨停明细上方的行业筛选条用）。 */
-  const industryCounts = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const stock of industryBase) {
-      if (!stock.industry) continue
-      map.set(stock.industry, (map.get(stock.industry) ?? 0) + 1)
-    }
-    return [...map.entries()].sort((a, b) => b[1] - a[1])
-  }, [industryBase])
-
   /**
-   * 筛选后要展示的涨停股。两个条件是**同时**生效的：
-   * - `themeFilter` 按**开盘啦板块**（题材，`themeIndex` 那份全量归属）
-   * - `industryFilter` 按**同花顺行业**（涨停明细里那一列）
-   * 两个维度不互相替代，所以是「与」而不是「或」。
+   * 按概念分组（给 LimitTable 的 `groups`）：组顺序与分类条一致（强度降序）。
+   * 选中某个概念时只呈现该概念一组；没选时按每只票的 `board` 分组，
+   * 没有概念的票落到「未归类」（排在最后）。
    */
-  const visibleStocks = useMemo(
-    () =>
-      industryFilter
-        ? industryBase.filter((stock) => stock.industry === industryFilter)
-        : industryBase,
-    [industryBase, industryFilter],
-  )
+  const conceptGroups = useMemo(() => {
+    if (!hasConcepts) return undefined
+    const order = new Map(conceptCounts.map((item, index) => [item.name, index]))
+    const buckets = new Map<string, LimitStock[]>()
+    for (const stock of visibleStocks) {
+      const name = themeFilter ?? stock.board ?? UNGROUPED_CONCEPT
+      const list = buckets.get(name)
+      if (list) list.push(stock)
+      else buckets.set(name, [stock])
+    }
+    return [...buckets.entries()]
+      .map(([name, groupStocks]) => {
+        const meta = conceptMeta.get(name)
+        return {
+          key: name,
+          label: name,
+          pctChg: meta?.pct_chg ?? null,
+          strength: meta?.strength ?? null,
+          stocks: groupStocks,
+        }
+      })
+      .sort((a, b) => {
+        const ia = order.get(a.key) ?? Number.MAX_SAFE_INTEGER
+        const ib = order.get(b.key) ?? Number.MAX_SAFE_INTEGER
+        return ia - ib
+      })
+  }, [hasConcepts, visibleStocks, themeFilter, conceptCounts, conceptMeta])
 
   /**
    * 题材联动高亮（规范 v1 §5 Phase 5）：选了题材时，**涨停梯队**里命中的 chip 高亮、
-   * 其余淡出 —— 与下方「涨停明细」的筛选用的是同一份 `themeIndex`，两处不会说两套话。
+   * 其余淡出 —— 与下方「涨停明细」的筛选用的是同一个条件，两处不会说两套话。
    * 没选题材时返回 null（不做任何视觉处理）。
    */
   const highlightCodes = useMemo(() => {
     if (!themeFilter) return null
     return new Set(
       stocks
-        .filter((stock) => themeIndex[stock.code]?.includes(themeFilter))
+        .filter(
+          (stock) =>
+            stock.board === themeFilter ||
+            themeIndex[stock.code]?.includes(themeFilter),
+        )
         .map((stock) => stock.code),
     )
   }, [themeFilter, stocks, themeIndex])
@@ -462,42 +527,61 @@ export default function LimitReview() {
     </>
   )
 
-  /** 涨停明细上方的**行业**筛选条：点一下只留该行业、再点清除。与题材筛选可叠加。 */
-  const industryBar = (
+  /**
+   * 涨停明细上方的**概念**分类条（2026-12-24 从行业改为概念）：
+   * 机器人概念 34、数字经济 7…，按开盘啦概念强度降序；点一下只留该概念、再点清除。
+   * 与「今日题材共振」共用 `themeFilter`，两处点击互相同步。
+   */
+  const conceptBar = hasConcepts ? (
     <div className="flex flex-wrap gap-1.5 border-b border-line-soft px-3 py-2">
       <button
         type="button"
-        aria-pressed={industryFilter === null}
-        onClick={() => setIndustryFilter(null)}
+        aria-pressed={themeFilter === null}
+        onClick={() => setThemeFilter(null)}
         className={[
           'border px-2 py-[3px] text-[13px] transition-colors',
-          industryFilter === null
+          themeFilter === null
             ? 'border-accent/50 text-accent'
             : 'border-line text-fg-muted hover:text-fg',
         ].join(' ')}
       >
-        全部 {industryBase.length}
+        全部 {stocks.length}
       </button>
-      {industryCounts.map(([name, count]) => (
+      {conceptCounts.map((item) => (
         <button
-          key={name}
+          key={item.name}
           type="button"
-          aria-pressed={name === industryFilter}
-          onClick={() => setIndustryFilter(name === industryFilter ? null : name)}
-          title={`${name} ${count} 只涨停`}
+          aria-pressed={item.name === themeFilter}
+          onClick={() => setThemeFilter(item.name === themeFilter ? null : item.name)}
+          title={[
+            `${item.name} · ${item.count} 只涨停`,
+            item.strength != null ? `强度 ${fmtNum(item.strength, 0)}` : null,
+            item.pct_chg != null ? `板块涨幅 ${fmtPct(item.pct_chg)}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           className={[
             'flex items-baseline gap-1.5 border px-2 py-[3px] text-[13px] transition-colors',
-            name === industryFilter
+            item.name === themeFilter
               ? 'border-accent/50 text-accent'
               : 'border-line text-fg-muted hover:text-fg',
           ].join(' ')}
         >
-          <span>{name}</span>
-          <span className="num text-fg">{count}</span>
+          <span>{item.name}</span>
+          <span className="num text-fg">{item.count}</span>
+          {item.pct_chg != null && (
+            <span className={`num text-[12px] ${toneOf(item.pct_chg)}`}>
+              {fmtPct(item.pct_chg)}
+            </span>
+          )}
         </button>
       ))}
     </div>
-  )
+  ) : stocks.length > 0 ? (
+    <div className="border-b border-line-soft px-3 py-2 text-[13px] text-fg-dim">
+      当日概念数据还没采到（来自开盘红涨停天梯，交易日约 17:30 后更新）—— 暂按涨停池原顺序展示。
+    </div>
+  ) : null
 
   return (
     <Layout toolbar={toolbar}>
@@ -719,15 +803,34 @@ export default function LimitReview() {
         <LimitTable
           type="up"
           stocks={visibleStocks}
+          groups={conceptGroups?.map((group) => ({
+            key: group.key,
+            label: group.label,
+            meta: (
+              <>
+                {group.pctChg != null && (
+                  <span className={`num ${toneOf(group.pctChg)}`}>
+                    {fmtPct(group.pctChg)}
+                  </span>
+                )}
+                {group.strength != null && (
+                  <span className="num text-fg-dim">
+                    强度 {fmtNum(group.strength, 0)}
+                  </span>
+                )}
+              </>
+            ),
+            stocks: group.stocks,
+          }))}
           loading={loading}
           delay={240}
           asOfDate={date}
           // 只有当日真有涨停时才给筛选条：没有票时它给不出任何选项
-          header={stocks.length > 0 ? industryBar : undefined}
+          header={stocks.length > 0 ? conceptBar : undefined}
           // 被筛空不是「当日无数据」，别让这两件事混成一句话
           emptyText={
-            themeFilter || industryFilter
-              ? '没有同时符合题材与行业的票 —— 点上方标签清除筛选'
+            themeFilter
+              ? `「${themeFilter}」下没有涨停票 —— 点上方「全部」清除筛选`
               : '当日无数据'
           }
         />

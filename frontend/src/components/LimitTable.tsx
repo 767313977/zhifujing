@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { LimitStock, PoolType } from '../api/types'
 import { fmtAmount, fmtInt, fmtNum, fmtPct, fmtSealTime, toneOf } from '../lib/format'
-import { useSort } from '../lib/sort'
+import { sortRows, useSort } from '../lib/sort'
 import type { SortSpecs, SortValue } from '../lib/sort'
 import type { TableColumn } from '../lib/tableClipboard'
 import { rememberStockList } from '../lib/stockNav'
@@ -11,6 +11,21 @@ import QuickResearch from './QuickResearch'
 import SortTh from './SortTh'
 import TableCopyActions from './TableCopyActions'
 
+/**
+ * 分组行（2026-12-24 涨停复盘改按概念分组）。
+ *
+ * 传入 `groups` 后表体按组渲染：每组前面加一行跨列的组头（概念名 + 家数 + 补充信息），
+ * 排序只在组内生效（组与组的先后由调用方按概念强度排好，不随列头排序打乱）。
+ */
+export interface LimitStockGroup {
+  key: string
+  /** 组名（概念名 / 未归类） */
+  label: ReactNode
+  /** 组头右侧的补充信息（板块涨幅、强度等） */
+  meta?: ReactNode
+  stocks: LimitStock[]
+}
+
 interface LimitTableProps {
   type: PoolType
   stocks: LimitStock[]
@@ -18,11 +33,13 @@ interface LimitTableProps {
   /** 首屏取数期间为真。不加这个的话，空列表会被显示成「当日无数据」 */
   loading?: boolean
   /**
-   * 表格上方插一条（如按行业筛选的标签条）。只有涨停复盘页的涨停明细用。
+   * 表格上方插一条（如按概念筛选的标签条）。只有涨停复盘页的涨停明细用。
    * ⚠️ **空结果时也要渲染它** —— 否则筛到 0 只时标签条一起消失，用户没法从这里清除筛选。
    * 调用方在「当日真的没有涨停」时应当不传（那时给不出任何选项）。
    */
   header?: ReactNode
+  /** 传入则按概念分组渲染，不传保持平铺 */
+  groups?: LimitStockGroup[]
   /** 空态文案。默认「当日无数据」；被筛选筛空时调用方应换成「没有符合条件的票」 */
   emptyText?: string
   /** 是否播浮现动画（默认开）。Tab 内复用的表传 false，避免每次切换重播（复查 P2-7） */
@@ -357,6 +374,7 @@ export default function LimitTable({
   delay = 280,
   loading = false,
   header,
+  groups,
   emptyText = '当日无数据',
   animate = true,
   asOfDate = null,
@@ -366,8 +384,18 @@ export default function LimitTable({
     hasReason: stocks.some((stock) => stock.reason),
     asOfDate,
   })
+  const specs = buildSpecs(columns)
   // 首屏不排（key 为 null），保持后端顺序：涨停池的默认顺序本身有意义
-  const [sort, shown] = useSort(stocks, buildSpecs(columns), { key: null })
+  const [sort, flatShown] = useSort(stocks, specs, { key: null })
+
+  // 分组时**排序只在组内生效**：组与组的先后由调用方按概念强度排好，
+  // 点列头不该把不同概念又混到一起。
+  const grouped = groups?.map((group) => ({
+    ...group,
+    stocks: sortRows(group.stocks, specs, sort.activeKey, sort.dir),
+  }))
+  const shown = grouped ? grouped.flatMap((group) => group.stocks) : flatShown
+  const shownCodes = shown.map((stock) => stock.code)
 
   // 「复制整表」的列口径：默认用排序值（原始数字），展示文案不同的列已在
   // buildColumns 里单独给了 exportValue
@@ -375,6 +403,31 @@ export default function LimitTable({
     label: column.label,
     value: column.exportValue ?? column.sortValue ?? (() => ''),
   }))
+
+  const renderRow = (stock: LimitStock) => (
+    <tr
+      key={stock.code}
+      // 只记列表、不导航：跳转交给名称/代码那个 Link。
+      // 点击会从 Link 冒泡上来，所以点名称时这里也会执行
+      onClick={() => rememberStockList(shownCodes)}
+    >
+      {columns.map((column) => (
+        <td
+          key={column.key}
+          className={
+            [
+              column.align === 'left' ? '!text-left' : '',
+              narrowClass(column),
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
+        >
+          {column.render(stock)}
+        </td>
+      ))}
+    </tr>
+  )
 
   return (
     <Panel
@@ -418,32 +471,27 @@ export default function LimitTable({
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {shown.map((stock) => (
-                <tr
-                  key={stock.code}
-                  // 只记列表、不导航：跳转交给名称/代码那个 Link。
-                  // 点击会从 Link 冒泡上来，所以点名称时这里也会执行
-                  onClick={() => rememberStockList(shown.map((item) => item.code))}
-                >
-                  {columns.map((column) => (
+            {grouped ? (
+              grouped.map((group) => (
+                <tbody key={group.key}>
+                  <tr>
                     <td
-                      key={column.key}
-                      className={
-                        [
-                          column.align === 'left' ? '!text-left' : '',
-                          narrowClass(column),
-                        ]
-                          .filter(Boolean)
-                          .join(' ') || undefined
-                      }
+                      colSpan={columns.length}
+                      className="!bg-ink-850 !py-1.5 !text-left"
                     >
-                      {column.render(stock)}
+                      <span className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+                        <span className="font-medium text-fg">{group.label}</span>
+                        <span className="num text-fg-muted">{group.stocks.length} 家</span>
+                        {group.meta}
+                      </span>
                     </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
+                  </tr>
+                  {group.stocks.map(renderRow)}
+                </tbody>
+              ))
+            ) : (
+              <tbody>{shown.map(renderRow)}</tbody>
+            )}
           </table>
         </div>
       )}

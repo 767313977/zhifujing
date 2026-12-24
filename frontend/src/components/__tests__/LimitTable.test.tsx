@@ -205,3 +205,37 @@ describe('LimitTable 一键复制全部代码', () => {
     expect(mocks.writeClipboard).toHaveBeenCalledWith('002077\n002843')
   })
 })
+
+describe('LimitTable 概念分组', () => {
+  test('组头显示概念名与家数，排序只在组内生效，复制顺序与展示一致', async () => {
+    mocks.copyText.mockReturnValue(true)
+    const robot = [
+      stock('002002', { board: '机器人概念' }),
+      stock('001001', { board: '机器人概念' }),
+    ]
+    const digital = [stock('003003', { board: '数字经济' })]
+    renderTable([...robot, ...digital], {
+      groups: [
+        { key: '机器人概念', label: '机器人概念', meta: <span>强度 27650</span>, stocks: robot },
+        { key: '数字经济', label: '数字经济', stocks: digital },
+      ],
+    })
+
+    const headers = [...document.querySelectorAll('tbody td[colspan]')].map(
+      (cell) => cell.textContent ?? '',
+    )
+    expect(headers).toHaveLength(2)
+    expect(headers[0]).toContain('机器人概念')
+    expect(headers[0]).toContain('2 家')
+    expect(headers[0]).toContain('强度 27650')
+    expect(headers[1]).toContain('数字经济')
+    expect(headers[1]).toContain('1 家')
+
+    // 点代码排序：只在各自组内重排，组与组的先后不变
+    fireEvent.click(screen.getByRole('columnheader', { name: /代码/ }))
+    fireEvent.click(copyButton())
+    await waitFor(() =>
+      expect(mocks.copyText).toHaveBeenCalledWith('001001\n002002\n003003'),
+    )
+  })
+})
