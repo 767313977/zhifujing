@@ -40,7 +40,9 @@ MODEL_FILES = (
     "scripts/backtest_trend_engine.py",
     "scripts/backtest_patterns.py",
 )
-BASELINE = "fff46c881c8b0409eecc4d9032a5b7dd56e9de7c"
+# 审计基线（M6.7.6 末次提交）。2026-12-24：scheduler.py 在后续可靠性提交里已有合法
+# 变更，把基线前移到当前已发布状态（36feff2），让「无 diff」重新成为可用的漂移守卫。
+BASELINE = "36feff2165b1b4137a123b2209e3a501f2ac976e"
 
 
 def _git(*args: str) -> bytes:
