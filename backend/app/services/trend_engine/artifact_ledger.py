@@ -354,16 +354,23 @@ class ArtifactLedger:
         }
 
     def verify_chain(self) -> dict:
+        # 三条查询必须在**同一个读事务**里：isolation_level=None 下每条 SELECT 各自
+        # 一个快照，并发写入提交在两条 SELECT 之间落地时，entries 与 head 会对不上，
+        # 误报 HEAD_HASH_MISMATCH（多进程登记用例偶发）。
         with self._session() as connection:
-            rows = connection.execute(
-                "SELECT * FROM ledger_entries ORDER BY sequence"
-            ).fetchall()
-            head_row = connection.execute(
-                "SELECT value FROM ledger_meta WHERE key='head_sequence'"
-            ).fetchone()
-            head_hash_row = connection.execute(
-                "SELECT value FROM ledger_meta WHERE key='head_hash'"
-            ).fetchone()
+            connection.execute("BEGIN")
+            try:
+                rows = connection.execute(
+                    "SELECT * FROM ledger_entries ORDER BY sequence"
+                ).fetchall()
+                head_row = connection.execute(
+                    "SELECT value FROM ledger_meta WHERE key='head_sequence'"
+                ).fetchone()
+                head_hash_row = connection.execute(
+                    "SELECT value FROM ledger_meta WHERE key='head_hash'"
+                ).fetchone()
+            finally:
+                connection.execute("ROLLBACK")
         expected_sequence = 1
         previous = GENESIS
         for row in rows:

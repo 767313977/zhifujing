@@ -18,7 +18,7 @@ def _rows() -> list[dict]:
 
 def test_inventory_registered_completely() -> None:
     rows = _rows()
-    assert len(rows) == 156
+    assert len(rows) == 158
     gw.register_inventory(rows)
     for row in rows:
         assert gw.policy_for(row["endpoint_id"]) is not gw.QueryMode.UNKNOWN_UNVERIFIED
