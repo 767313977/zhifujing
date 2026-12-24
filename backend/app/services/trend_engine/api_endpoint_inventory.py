@@ -64,6 +64,8 @@ API_ENDPOINT_CLASSIFICATION: dict[str, str] = {
     "limit.limit_pool": "HISTORICAL_RAW_DISPLAY",
     "limit.ladder_board": "HISTORICAL_RAW_DISPLAY",
     "limit.lhb_list": "HISTORICAL_RAW_DISPLAY",
+    "limit.lhb_seats": "HISTORICAL_RAW_DISPLAY",
+    "limit.lhb_seat_history": "CURRENT_SNAPSHOT_ONLY",
     "limit.limit_themes": "HISTORICAL_RAW_DISPLAY",
     "limit.promotion": "CURRENT_SNAPSHOT_ONLY",
     "limit.promotion_funnel_dates": "CURRENT_SNAPSHOT_ONLY",

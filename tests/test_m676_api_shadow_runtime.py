@@ -224,7 +224,7 @@ def test_runtime_routes_are_covered_and_drift_is_detected() -> None:
     assert set(API_ENDPOINT_CLASSIFICATION) <= runtime_ids
     modes = [API_ENDPOINT_CLASSIFICATION[identifier] for identifier in runtime_ids & set(API_ENDPOINT_CLASSIFICATION)]
     assert set(modes) == {"CURRENT_SNAPSHOT_ONLY", "HISTORICAL_RAW_DISPLAY"}
-    assert modes.count("HISTORICAL_RAW_DISPLAY") == 50
+    assert modes.count("HISTORICAL_RAW_DISPLAY") == 51
 
 
 def test_health_endpoint_shadow_record(monkeypatch, sink) -> None:

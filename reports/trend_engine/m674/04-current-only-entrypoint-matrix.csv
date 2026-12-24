@@ -12,6 +12,7 @@ etf.py,/screen,screen,trade_date,DISPLAY_HISTORICAL,none,none,ETF 筛选展示
 etf.py,/categories,categories,trade_date,DISPLAY_HISTORICAL,none,none,ETF 分类展示
 etf.py,/{code},detail,trade_date,DISPLAY_HISTORICAL,none,none,ETF 单券展示
 limit.py,/lhb,lhb_list,trade_date,DISPLAY_HISTORICAL,none,none,龙虎榜展示
+limit.py,/lhb/seats,lhb_seats,trade_date,DISPLAY_HISTORICAL,none,none,龙虎榜买卖前五席位明细展示
 patterns.py,/preview,preview,trade_date,DISPLAY_HISTORICAL,none,none,形态命中数预览
 patterns.py,/hits,hits,trade_date,DISPLAY_HISTORICAL,none,none,形态命中列表（当前库历史行）
 patterns.py,/track/detail,track_detail,trade_date,DISPLAY_HISTORICAL,none,none,形态跟踪明细

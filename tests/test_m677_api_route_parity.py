@@ -23,7 +23,7 @@ def _runtime_table() -> dict[str, dict]:
 def test_static_ast_matches_runtime_table() -> None:
     static = reconciliation.static_routes()
     runtime = _runtime_table()
-    assert len(runtime) == 160
+    assert len(runtime) == 162
     assert set(static) == set(runtime)
     assert all(runtime[endpoint_id]["path"].startswith("/api/") for endpoint_id in runtime)
 
@@ -35,8 +35,8 @@ def test_every_runtime_route_is_classified() -> None:
     }
     assert registry.UNKNOWN_UNVERIFIED not in classifications.values()
     counts = Counter(classifications.values())
-    assert counts[registry.CURRENT_SNAPSHOT_ONLY] == 110
-    assert counts["HISTORICAL_RAW_DISPLAY"] == 50
+    assert counts[registry.CURRENT_SNAPSHOT_ONLY] == 111
+    assert counts["HISTORICAL_RAW_DISPLAY"] == 51
 
 
 def test_route_parity_has_no_gap_or_exclusion() -> None:
