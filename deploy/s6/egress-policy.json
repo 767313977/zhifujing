@@ -182,6 +182,24 @@
       "protocols": ["tcp", "tls"],
       "environments": ["development", "staging", "production"],
       "enabled": true
+    },
+    {
+      "id": "E-CNINFO-01",
+      "purpose": "互动易问答（akshare stock_irm_cninfo，irm.cninfo.com.cn）",
+      "host_suffix": "cninfo.com.cn",
+      "ports": [443],
+      "protocols": ["tcp", "tls"],
+      "environments": ["development", "staging", "production"],
+      "enabled": true
+    },
+    {
+      "id": "E-QQ-01",
+      "purpose": "腾讯日线兜底（akshare stock_zh_a_hist_tx，proxy.finance.qq.com）",
+      "host_suffix": "proxy.finance.qq.com",
+      "ports": [443],
+      "protocols": ["tcp", "tls"],
+      "environments": ["development", "staging", "production"],
+      "enabled": true
     }
   ]
 }

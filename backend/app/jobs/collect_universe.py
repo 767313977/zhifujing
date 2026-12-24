@@ -27,6 +27,7 @@ K 线 / 形态都没有它们）。涨停池不受影响：东财返回的行不
 
 import logging
 import re
+import time
 from collections.abc import Callable, Iterable
 from datetime import date, datetime
 
@@ -220,8 +221,17 @@ class UniverseCollector:
         }
 
     def _crawl(self) -> list[dict]:
-        """按前缀（必要时逐位细分）拉全市场，返回去重后的原始行。"""
+        """按前缀（必要时逐位细分）拉全市场，返回去重后的原始行。
+
+        整轮一条都没拿到时先重试一次：2026-12-24 15:05 实测选股接口瞬时全空、
+        且不抛异常，当天池子重建失败（日线沿用旧池，尾部留下 collect_kline 失败）。
+        瞬时抖动隔几秒再问通常就有，真挂了第二次仍会空、由 `collect` 抛错。
+        """
         found, _ = crawl_prefixes(self.ifind, _prefix_query, "股票池")
+        if not found:
+            logger.warning("股票池：全市场分段查询一条都没拿到，隔 3 秒重试一次")
+            time.sleep(3)
+            found, _ = crawl_prefixes(self.ifind, _prefix_query, "股票池")
         return list(found.values())
 
     def _filter(self, raw: Iterable[dict]) -> list[dict]:
@@ -290,12 +300,22 @@ def _crawl_prefix(
         # matched 是判断「这段取全了没有」的唯一依据，缺了就没法保证完备性
         raise IfindError(f"选股接口未返回 matched，无法确认前缀 {prefix} 段是否取全")
 
-    if matched > SCREEN_ROW_LIMIT and depth < MAX_PREFIX_DEPTH:
+    if matched > len(rows) and depth < MAX_PREFIX_DEPTH:
+        # 两种情况都要往后细分：
+        # ① 真超过结果集上限（matched > 1000）；
+        # ② CSV 没回来、退回 100 行表格（matched 可能 < 1000 但 > 100）。
+        # ② 是 2026-12-24 线上 b1_intraday 的失败原因：前缀 600 匹配 746 只、
+        # 只取回 100 只，旧逻辑只在 matched > 1000 时才细分，于是一直报错。
+        if matched > SCREEN_ROW_LIMIT:
+            reason = "超过结果集上限"
+        else:
+            reason = f"只取回 {len(rows)} 行（CSV 缺失，退回 100 行表格）"
         logger.info(
-            "%s：前缀 %s 匹配 %d 只超过结果集上限，往后细分成 10 段",
+            "%s：前缀 %s 匹配 %d 只，%s，往后细分成 10 段",
             what,
             prefix,
             matched,
+            reason,
         )
         for digit in "0123456789":
             calls = _crawl_prefix(

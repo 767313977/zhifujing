@@ -136,10 +136,14 @@ HOST_HISTORY = "https://apphis.kaipanhong.com/w1/api/index.php"
 
 # 板块排行每页条数。50 是接口本身用的档位，别乱改 —— 改小只会多花请求。
 PAGE_SIZE = 50
-# 成分股每页条数。实测一次能给 1000 行，芯片板块（1130 只）两页拿完。
-MEMBER_PAGE_SIZE = 1000
-# 翻页上限，只用来防死循环。
-MAX_PAGES = 40
+# 成分股每页条数。2026-12-24 线上体检发现开盘红收紧了 `st` 上限：
+# 传 1000 直接返回 0 行（历史日志里还出现过只回 10 行的短页），于是所有板块的
+# 成分股都只剩第一页、名单静默残缺；实测 2026-12-24 起 st≤98 正常、st≥99
+# 直接返回 0 行（Count=0）。这里保守取 50 留足余量，Index 仍按**行偏移**翻页
+# （Count=67 的板块：Index=0 给 50 行，Index=50 给余下 17 行）。
+MEMBER_PAGE_SIZE = 50
+# 翻页上限，只用来防死循环。50 行/页 × 80 页 = 4000 只，足够覆盖上千只的大板块。
+MAX_PAGES = 80
 
 # ⚠️ 两个接口的**翻页收尾行为不一样**，不能共用一套停法：
 #
@@ -290,8 +294,9 @@ class KaipanhongSource:
         不是固定时刻。所以调用方要把「取不到」当成正常分支处理（当日早看就没有），
         而不是显示成「该板块没有成分股」。
 
-        比原先的 iFinD 选股接口好的一点是它不分页上限截断（一次 1000 行、翻页到底），
-        上千只成分股的大板块不会被静默砍成 100 只。
+        比原先的 iFinD 选股接口好的一点是它不分页上限截断（翻页到底），上千只成分股的
+        大板块不会被静默砍成 100 只。⚠️ 但单页上限是 50（见 MEMBER_PAGE_SIZE 的说明），
+        大板块会翻多页。
 
         **`stats`**（2026-10-28 复查加）：传一个空 dict 进来，会填上
         `reported`（接口说的总数）/ `unique`（去重后实际取到）/ `short`（是否对不上账）。
@@ -336,6 +341,14 @@ class KaipanhongSource:
                 except (TypeError, ValueError):
                     reported = None
             batch = payload.get("list") or []
+            if page == 0 and not batch and not reported:
+                # 首页就 0 行且 Count=0：上游把 `MEMBER_PAGE_SIZE` 这个档位拒了
+                # （2026-12-24 实测：st≥99 时 errcode 仍为 0、Count=0、list=[]）。
+                # 不能静默返回空名单 —— 那会让下游把整天的成分股当成空、净流入全缺。
+                raise RuntimeError(
+                    f"开盘红板块成分股 {plate_id} {trade_date} 首页返回 0 行"
+                    f"（st={MEMBER_PAGE_SIZE} 可能被拒），拒绝当空名单处理"
+                )
             for raw in batch:
                 member = self._parse_member(raw)
                 members.append(member)

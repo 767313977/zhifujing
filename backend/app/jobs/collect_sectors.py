@@ -326,6 +326,15 @@ class SectorCollector:
             if member["code"]
         ]
         with session_scope() as session:
+            # 整天替换该板块的成分股而不是只 upsert：收盘前抓的名单可能是残缺的
+            # （2026-12-24 发现开盘红分页被截成 10 行/页），只 upsert 会把上一轮的
+            # 残缺行与已调出名单的旧行留在库里，下游按名单求和就会偏大/偏小。
+            session.execute(
+                delete(SectorMember).where(
+                    SectorMember.trade_date == trade_date,
+                    SectorMember.sector_code == sector_code,
+                )
+            )
             written = upsert_many(session, SectorMember, rows)
         self._write_leaders(trade_date, sector_code, members)
         return written

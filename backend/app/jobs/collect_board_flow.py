@@ -39,7 +39,7 @@ from sqlalchemy import select
 
 from app.config import Settings, get_settings
 from app.db import session_scope, upsert_fill
-from app.models import CollectLog, SectorDaily, StockDde
+from app.models import CollectLog, SectorDaily, SectorMember, StockDde
 from app.sources.kaipanhong import KaipanhongSource
 from app.services.trading_days import previous_trade_day
 
@@ -71,6 +71,26 @@ def _flow_map(day: date) -> dict[str, float]:
             )
         ).all()
     return {str(code): float(value) for code, value in rows}
+
+
+def _stored_members(day: date) -> dict[str, list[str]]:
+    """从 `sector_member` 读某日已落库的板块成分股（22:00 预取 / 历史回填的结果）。
+
+    优先读库而不是每轮再打几百次开盘红：① 22:00 预取与回填的名单已完整落库，
+    重取等于白花请求；② 开盘红成分股每页上限收到 50 行后，374 个板块逐板重取
+    要翻上千次页，15:05 那趟会被显著拖慢；③ 库里是完整名单（带对账），比现场
+    抓取更不容易缺行。
+    """
+    with session_scope() as session:
+        rows = session.execute(
+            select(SectorMember.sector_code, SectorMember.code).where(
+                SectorMember.trade_date == day
+            )
+        ).all()
+    members: dict[str, list[str]] = {}
+    for sector_code, code in rows:
+        members.setdefault(str(sector_code), []).append(str(code))
+    return members
 
 
 def _boards(day: date) -> list[tuple[str, str]]:
@@ -117,19 +137,46 @@ def aggregate(day: date, settings: Settings | None = None) -> dict:
     source = KaipanhongSource(settings)
     calls = 0
 
-    # 先探一个板块：当日的取不到就是接口整体还没更新（见模块说明），整轮退回上一交易日
+    # 名单来源：优先读 `sector_member` 里已落库的（22:00 预取 / 回填），
+    # 当天还没有就退回上一交易日的已存名单；两边都没有再走开盘红现场抓取。
+    # 候选日里选**覆盖板块数最多**的那天（旧数据可能只有部分板块入库，别拿残缺日
+    # 顶掉完整日）；并列时优先当天。
+    fallback_day = previous_trade_day(day)
+    stored_by_day = {
+        candidate: _stored_members(candidate)
+        for candidate in (day, fallback_day)
+        if candidate is not None
+    }
     member_day = day
-    probe_code = boards[0][0]
-    try:
-        calls += 1
-        source.board_members(probe_code, day)
-    except RuntimeError:
-        fallback = previous_trade_day(day)
-        if fallback is None:
-            raise RuntimeError(f"{day} 的板块成分股取不到，日历里也没有上一交易日") from None
-        member_day = fallback
+    stored = stored_by_day.get(day, {})
+    for candidate, candidate_members in stored_by_day.items():
+        if len(candidate_members) > len(stored):
+            member_day = candidate
+            stored = candidate_members
+
+    if not stored:
+        # 库里没有任何已存名单：先探一个板块，当日的取不到就是接口还没更新（见模块说明），
+        # 整轮退回上一交易日。
+        stored = {}
+        probe_code = boards[0][0]
+        try:
+            calls += 1
+            source.board_members(probe_code, day)
+        except RuntimeError:
+            if fallback_day is None:
+                raise RuntimeError(
+                    f"{day} 的板块成分股取不到，日历里也没有上一交易日"
+                ) from None
+            member_day = fallback_day
+            stored = stored_by_day.get(fallback_day, {})
+            logger.warning(
+                "开盘啦 %s 的板块成分股还没更新，整轮改用 %s 的名单（成分变动很慢，差一天可接受）",
+                day,
+                member_day,
+            )
+    elif member_day != day:
         logger.warning(
-            "开盘啦 %s 的板块成分股还没更新，整轮改用 %s 的名单（成分变动很慢，差一天可接受）",
+            "板块成分股 %s 还没入库，整轮改用 %s 的已存名单（成分变动很慢，差一天可接受）",
             day,
             member_day,
         )
@@ -144,32 +191,37 @@ def aggregate(day: date, settings: Settings | None = None) -> dict:
     #: 但不该丢弃整个板块 —— 记数并在末尾告警（2026-10-28 复查）。
     partial_members = 0
     for index, (code, name) in enumerate(boards, 1):
-        calls += 1
-        stats: dict = {}
-        try:
-            members = source.board_members(code, member_day, stats=stats)
-            consecutive = 0
-        except Exception as exc:  # noqa: BLE001 - 单个板块取不到不该让整轮失败
-            failed += 1
-            consecutive += 1
-            logger.debug("板块 %s %s 成分股取不到：%s", code, name, exc)
-            if consecutive >= MAX_CONSECUTIVE_FAILURES:
-                # 连着这么多板块都取不到，多半是开盘啦整体不可用 —— 中断本轮，
-                # 别把剩下几百次请求白耗掉（也要及时让出采集锁）
-                logger.warning(
-                    "板块成分股连续 %d 个取不到（%s），中断本轮（已处理 %d/%d）",
-                    consecutive,
-                    exc,
-                    index,
-                    len(boards),
-                )
-                aborted = True
-                break
-            continue
+        cached = stored.get(code)
+        if cached:
+            # 直接用已落库的完整名单（见 `_stored_members`）
+            codes = [code_item.strip() for code_item in cached if code_item]
+        else:
+            calls += 1
+            stats: dict = {}
+            try:
+                members = source.board_members(code, member_day, stats=stats)
+                consecutive = 0
+            except Exception as exc:  # noqa: BLE001 - 单个板块取不到不该让整轮失败
+                failed += 1
+                consecutive += 1
+                logger.debug("板块 %s %s 成分股取不到：%s", code, name, exc)
+                if consecutive >= MAX_CONSECUTIVE_FAILURES:
+                    # 连着这么多板块都取不到，多半是开盘啦整体不可用 —— 中断本轮，
+                    # 别把剩下几百次请求白耗掉（也要及时让出采集锁）
+                    logger.warning(
+                        "板块成分股连续 %d 个取不到（%s），中断本轮（已处理 %d/%d）",
+                        consecutive,
+                        exc,
+                        index,
+                        len(boards),
+                    )
+                    aborted = True
+                    break
+                continue
 
-        if stats.get("short"):
-            partial_members += 1
-        codes = [str(item["code"]).strip() for item in members if item.get("code")]
+            if stats.get("short"):
+                partial_members += 1
+            codes = [str(item["code"]).strip() for item in members if item.get("code")]
         if not codes:
             empty += 1
             continue

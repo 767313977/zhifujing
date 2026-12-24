@@ -29,7 +29,7 @@ from datetime import date
 from sqlalchemy import func, select
 
 from app.db import session_scope, upsert_many
-from app.models import TradeCalendar, VolatilityDaily
+from app.models import MarketSentiment, TradeCalendar, VolatilityDaily
 from app.sources.markdown_table import to_float
 
 logger = logging.getLogger(__name__)
@@ -39,6 +39,15 @@ CONTRACTS: dict[str, tuple[str, str]] = {
     "QVIX50": ("index_option_50etf_qvix", "50ETF波动率"),
     "QVIX300": ("index_option_300etf_qvix", "300ETF波动率"),
 }
+
+#: 来源最新日期落后最近交易日超过这么多交易日 → 判为「来源停更」。
+#: 2026-12-24 线上体检：期权论坛日线 k.csv 从 2026-11-18 起就没再更新（最后一行是
+#: 空行），但采集器每次都「成功」写回同样 2847 行，尾部一直 ok、面板静默停更 5 周。
+STALE_TRADING_DAYS = 3
+
+
+class QvixStaleError(RuntimeError):
+    """来源还能返回数据，但最新日期明显落后于最近交易日（上游停更）。"""
 
 # akshare 的 date 列是 str 或 pandas Timestamp / date，统一归一成 date
 _DATE_KEYS = ("date", "日期")
@@ -93,14 +102,40 @@ def _trading_days(start: date, end: date) -> set[date]:
         )
 
 
+def _staleness_message(latest: date) -> str | None:
+    """来源最新日期落后最近交易日超过 `STALE_TRADING_DAYS` → 返回说明，否则 None。"""
+    with session_scope() as session:
+        expected = session.scalar(select(func.max(MarketSentiment.trade_date)))
+        if expected is None or latest >= expected:
+            return None
+        lag = session.scalar(
+            select(func.count())
+            .select_from(TradeCalendar)
+            .where(
+                TradeCalendar.trade_date > latest,
+                TradeCalendar.trade_date <= expected,
+            )
+        ) or 0
+    if lag <= STALE_TRADING_DAYS:
+        return None
+    return (
+        f"来源数据停更：最新只到 {latest}，落后最近交易日 {expected} 共 {lag} 个交易日"
+        "（期权论坛 1.optbbs.com 的日线已断更）"
+    )
+
+
 def refresh() -> int:
     """全量拉取两个品种并 upsert，返回写入行数。
 
     接口一次给全历史，所以这就是「回补 + 增量」的全部 —— 本模块没有单独的 `backfill()`。
     单品种失败只记日志、不拖垮另一个（两个来源是独立页面）。
+
+    额外做**停更检测**：来源还能吐出历史行、但最新日期明显落后最近交易日时抛
+    `QvixStaleError`（不写库），免得像 2026-11-18 之后那样每天「成功」写回同一批旧数据、
+    尾部一直 ok、面板静默停更。
     """
-    total = 0
     failures: list[str] = []
+    pending: list[tuple[str, list[dict]]] = []
     for code, (api, name) in CONTRACTS.items():
         try:
             rows = _rows(api, code, name)
@@ -130,18 +165,32 @@ def refresh() -> int:
         if not rows:
             failures.append(api)
             continue
-        with session_scope() as session:
-            written = upsert_many(session, VolatilityDaily, rows)
-        total += written
-        logger.info(
-            "QVIX %s：写入 %d 行（%s ~ %s）", code, written, rows[0]["trade_date"], rows[-1]["trade_date"]
-        )
-    if total == 0:
+        pending.append((code, rows))
+
+    if not pending:
         # 原来这里返回 0，调度器只记「写入 0 行」、尾部仍 ok —— 实测 2026-11-06 起
         # 来源被出站策略拒绝后静默断了 1 个多月。全部品种无数据必须显式报错。
         raise RuntimeError(
             f"QVIX 全部品种拉取失败或返回空数据（失败 {len(failures)}/{len(CONTRACTS)}："
             f"{'、'.join(failures)}）"
+        )
+
+    latest = max(row["trade_date"] for _, rows in pending for row in rows)
+    stale = _staleness_message(latest)
+    if stale is not None:
+        raise QvixStaleError(stale)
+
+    total = 0
+    for code, rows in pending:
+        with session_scope() as session:
+            written = upsert_many(session, VolatilityDaily, rows)
+        total += written
+        logger.info(
+            "QVIX %s：写入 %d 行（%s ~ %s）",
+            code,
+            written,
+            rows[0]["trade_date"],
+            rows[-1]["trade_date"],
         )
     if failures:
         logger.warning("QVIX 部分品种失败：%s", "、".join(failures))

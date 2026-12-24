@@ -519,6 +519,11 @@ def test_run_late_recomputes_fear_greed_before_pushes(monkeypatch):
         "_collect_fear_greed",
         lambda day, **k: called.append(f"fear:{k.get('record_failure', True)}"),
     )
+    monkeypatch.setattr(
+        sched,
+        "_collect_valuation",
+        lambda day, **k: called.append(f"valuation:{k.get('record_failure', True)}"),
+    )
     collector = SimpleNamespace(
         run_late=lambda day, skip_done=False: {"steps": {}, "trade_date": day},
     )
@@ -526,7 +531,7 @@ def test_run_late_recomputes_fear_greed_before_pushes(monkeypatch):
     sched._run_late_unguarded(collector, DAY, "测试")
 
     # `record_failure=False`：这里不是尾部链，失败不该记进 `_tail_failures`
-    assert called == ["fear:False", "push", "cb"]
+    assert called == ["fear:False", "valuation:False", "push", "cb"]
 
 
 def test_late_fear_greed_failure_keeps_tail_failures_clean(monkeypatch):

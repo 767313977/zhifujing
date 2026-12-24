@@ -978,6 +978,10 @@ class DailyScheduler:
         # 17:30 / 19:30 / 22:35 各跑一次没负担；哪一趟拿到两融，当晚就修正当天分数。
         self._collect_fear_greed(today, record_failure=False)
 
+        # 指数估值（蛋卷）同理：当日采样常在下午晚些才更新，15:05 那趟只拿到前一日；
+        # 晚间再刷一遍（零配额、16 次 HTTP 约 4 秒），当天 PE/PB 分位才不会一直慢一档。
+        self._collect_valuation(today, record_failure=False)
+
         # 15:05 的推送若因「基础采集没采全」被推迟，在这里补推（2026-10-22 复查 P1-2）。
         # 三条定时链（17:30 / 19:30 / 22:35）与启动补采都会走到这里。
         self._push_if_ready(collector, today, reason)
@@ -1623,10 +1627,17 @@ class DailyScheduler:
         与其它 akshare 尾部步骤同一个取舍：**不依赖当天采集结果**（隐含波动率来自
         期权市场自己的链），挂在尾部只是为了和别的指标同一时刻刷新。
         """
-        from app.jobs.collect_qvix import refresh
+        from app.jobs.collect_qvix import QvixStaleError, refresh
 
         try:
             written = refresh()
+        except QvixStaleError as exc:
+            # 来源还能取到历史数据、但最新日期明显落后：必须显式失败，不能静默写回
+            # 同一批旧数据还记 ok（2026-11-18 起上游停更 5 周没被发现，2026-12-24 补上）。
+            logger.warning("中国波指来源停更：%s", exc)
+            self._tail_failures.append("qvix")
+            _record_log(trade_date, "qvix", "failed", 0, f"QVIX 数据停更：{exc}"[:240])
+            return
         except Exception as exc:  # noqa: BLE001 - 波动率是增强读数，不该拖垮尾部链
             logger.exception("中国波指采集失败")
             self._tail_failures.append("qvix")
@@ -1668,11 +1679,15 @@ class DailyScheduler:
             return
         logger.info("ERP %s：重算写入 %d 天", trade_date, written)
 
-    def _collect_valuation(self, trade_date: date) -> None:
+    def _collect_valuation(self, trade_date: date, *, record_failure: bool = True) -> None:
         """核心指数估值分位（蛋卷，零 iFinD 配额），失败只登记。
 
         每次整段重拉（8 个指数 × PE/PB），因为来源会回改最近几周的采样值；
         单个指数失败不影响其它指数（见 `collect_valuation.refresh`）。
+
+        `record_failure=False` 给**收盘后那几趟**用：蛋卷的当日采样常在下午晚些才更新，
+        15:05 那趟经常只拿到前一日；晚间再刷一遍（零配额、约 4 秒），当天分位才不落后。
+        那里不是尾部链，失败只进日志、不登记 `_tail_failures`。
         """
         from app.jobs.collect_valuation import refresh
 
@@ -1680,8 +1695,9 @@ class DailyScheduler:
             written = refresh()
         except Exception as exc:  # noqa: BLE001 - 估值是增强读数，不该拖垮尾部链
             logger.exception("指数估值采集失败")
-            self._tail_failures.append("valuation")
-            _record_log(trade_date, "valuation", "failed", 0, f"指数估值采集失败：{type(exc).__name__}: {exc}"[:200])
+            if record_failure:
+                self._tail_failures.append("valuation")
+                _record_log(trade_date, "valuation", "failed", 0, f"指数估值采集失败：{type(exc).__name__}: {exc}"[:200])
             return
         logger.info("指数估值 %s：写入 %d 行", trade_date, written)
 
