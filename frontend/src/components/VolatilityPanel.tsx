@@ -18,11 +18,11 @@ import {
 import { fmtShortDate } from '../lib/format'
 
 /**
- * 中国波指（QVIX）面板：期权市场给出的**隐含波动率**，A 股市场定价出来的「恐慌指数」。
+ * 期权隐含波动率面板：期权市场给出的**隐含波动率**，A 股市场定价出来的「恐慌指数」。
  *
- * ⚠️ **不是交易所官方 iVX**（那条 2018 年就停更了）—— 数据由**期权论坛**按方差互换
- * 思路合成，站内只负责落库与读取（见 `backend/app/jobs/collect_qvix.py` 的取舍说明）。
- * 加权方案不在我们手里，这是「直取现成指数，换 10 年历史 + 零计算」的取舍。
+ * 数据源：**上交所官方期权风险指标**（每合约 Delta / 隐含波动率），站内合成为
+ * **30 天恒定到期平值 IV**（口径与方法见 `backend/app/jobs/collect_qvix.py`）。
+ * 旧源期权论坛 QVIX 自 2026-11-18 起断更，已弃用并全历史按新口径重算。
  *
  * 两个品种：50ETF（2015 年起）与 300ETF（2019 年底起，标的期权那年才上市）。
  * 单位是**百分数**（17.95 = 隐含波动率 17.95%）。
@@ -212,7 +212,7 @@ export default function VolatilityPanel({
 
   if (!data || latest.length === 0) {
     return (
-      <Panel title="中国波指 QVIX" meta={<span>期权隐含波动率 · 恐慌指数</span>} delay={delay}>
+      <Panel title="期权隐含波动率" meta={<span>30 天平值 IV · 恐慌指数</span>} delay={delay}>
         <LoadState loading={loading} error={error} emptyText="暂无数据，请先执行采集或回补" />
       </Panel>
     )
@@ -220,10 +220,10 @@ export default function VolatilityPanel({
 
   return (
     <Panel
-      title="中国波指 QVIX"
+      title="期权隐含波动率"
       meta={
         <span className="num">
-          {latest[0].trade_date} · 隐含波动率（%）· 库内 {data.coverage} 天
+          {latest[0].trade_date} · 30 天平值 IV（上交所风险指标合成）· 库内 {data.coverage} 天
         </span>
       }
       delay={delay}
@@ -236,7 +236,7 @@ export default function VolatilityPanel({
             label={item.name ?? item.code}
             value={volText(item.close)}
             color={chgColor(item.chg)}
-            hint={`期权隐含波动率（%），单位就是百分数；较前一交易日 ${signedPct(item.chg)}`}
+            hint={`30 天恒定到期平值隐含波动率（%）；较前一交易日 ${signedPct(item.chg)}`}
           />
         ))}
         {latest.map((item) => (

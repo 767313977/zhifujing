@@ -435,10 +435,10 @@ class FuturesBasisOut(BaseModel):
     latest: list[FuturesBasisLatest]
 
 
-# ------------------------------------------------------------------ 中国波指 QVIX
+# ---------------------------------------------------------------- 期权隐含波动率
 #
-# 原始值由 `jobs/collect_qvix.py` 落库（`volatility_daily` 表）。**不是交易所官方
-# iVX**（那条 2018 年停更）—— 数据由期权论坛按方差互换思路合成，站内只落库与读取。
+# 原始值由 `jobs/collect_qvix.py` 落库（`volatility_daily` 表）：取上交所官方期权风险
+# 指标（每合约 Delta / 隐含波动率），由站内合成为 30 天恒定到期平值隐含波动率。
 
 
 class VolatilityLatest(BaseModel):
@@ -447,7 +447,7 @@ class VolatilityLatest(BaseModel):
     trade_date: date
     code: str
     name: str | None
-    # QVIX 收盘 = 隐含波动率（百分数，17.95 表示 17.95%）
+    # 30 天恒定到期平值隐含波动率（百分数，17.95 表示 17.95%）
     close: float | None
     # 较前一交易日的涨跌幅（%）—— 波动率自己的跳变幅度本身就是信息
     chg: float | None
@@ -456,7 +456,7 @@ class VolatilityLatest(BaseModel):
 
 
 class VolatilitySeries(BaseModel):
-    """一个品种的 QVIX 序列。数组与 `VolatilityOut.dates` 严格等长。"""
+    """一个品种的期权隐含波动率序列。数组与 `VolatilityOut.dates` 严格等长。"""
 
     code: str
     name: str | None
@@ -464,9 +464,9 @@ class VolatilitySeries(BaseModel):
 
 
 class VolatilityOut(BaseModel):
-    """中国波指（QVIX）序列：50ETF / 300ETF 各一条隐含波动率线。
+    """期权隐含波动率序列：50ETF / 300ETF 各一条线。
 
-    ⚠️ 数据由期权论坛合成，加权方案不在站内（见 `jobs/collect_qvix.py` 的取舍说明）。
+    口径：上交所官方期权风险指标 → 30 天恒定到期平值隐含波动率（见 `jobs/collect_qvix.py`）。
     """
 
     dates: list[date]

@@ -982,6 +982,10 @@ class DailyScheduler:
         # 晚间再刷一遍（零配额、16 次 HTTP 约 4 秒），当天 PE/PB 分位才不会一直慢一档。
         self._collect_valuation(today, record_failure=False)
 
+        # 期权隐含波动率同理：上交所风险指标当天盘后才发布，晚间再刷最近 3 个交易日
+        # （最多 3 次 HTTP），当天读数才不会一直慢一档。
+        self._collect_qvix(today, record_failure=False)
+
         # 15:05 的推送若因「基础采集没采全」被推迟，在这里补推（2026-10-22 复查 P1-2）。
         # 三条定时链（17:30 / 19:30 / 22:35）与启动补采都会走到这里。
         self._push_if_ready(collector, today, reason)
@@ -1490,7 +1494,7 @@ class DailyScheduler:
         # 核心指数估值（PE/PB 近 10 年分位）：走蛋卷公开接口，零 iFinD 配额。
         # 排在 ERP 之后 —— 两者都读估值，但互不依赖；失败只登记，属增强读数
         self._collect_valuation(today)
-        # 中国波指（QVIX）：走 akshare、零配额；接口一次给全历史，每次全量 upsert
+        # 期权隐含波动率：上交所期权风险指标（官方、零配额）；日常只重算最近几个交易日
         self._collect_qvix(today)
         self._scan_patterns(today)
         # RPS 相对强度：只读库（全市场日线流式复利），零配额；排在形态扫描之后、
@@ -1621,11 +1625,15 @@ class DailyScheduler:
             return
         logger.info("平均股价 %s：重算写入 %d 天", trade_date, written)
 
-    def _collect_qvix(self, trade_date: date) -> None:
-        """中国波指（QVIX）：走 akshare、零 iFinD 配额，失败只登记不影响其它步骤。
+    def _collect_qvix(self, trade_date: date, *, record_failure: bool = True) -> None:
+        """期权隐含波动率（50ETF / 300ETF）：上交所期权风险指标合成、零 iFinD 配额。
 
-        与其它 akshare 尾部步骤同一个取舍：**不依赖当天采集结果**（隐含波动率来自
-        期权市场自己的链），挂在尾部只是为了和别的指标同一时刻刷新。
+        与其它尾部步骤同一个取舍：**不依赖当天采集结果**（隐含波动率来自期权市场
+        自己的链），挂在尾部只是为了和别的指标同一时刻刷新。
+
+        `record_failure=False` 给**收盘后那几趟**用：上交所风险指标当天要等盘后才发布，
+        15:05 那趟常只拿到昨天的；晚间再刷一遍（只重算最近 3 个交易日），当天读数才不
+        慢一档。那里不是尾部链，失败只进日志、不登记 `_tail_failures`。
         """
         from app.jobs.collect_qvix import QvixStaleError, refresh
 
@@ -1633,17 +1641,19 @@ class DailyScheduler:
             written = refresh()
         except QvixStaleError as exc:
             # 来源还能取到历史数据、但最新日期明显落后：必须显式失败，不能静默写回
-            # 同一批旧数据还记 ok（2026-11-18 起上游停更 5 周没被发现，2026-12-24 补上）。
-            logger.warning("中国波指来源停更：%s", exc)
-            self._tail_failures.append("qvix")
-            _record_log(trade_date, "qvix", "failed", 0, f"QVIX 数据停更：{exc}"[:240])
+            # 同一批旧数据还记 ok（2026-11-18 起旧源停更 5 周没被发现，2026-12-24 补上）。
+            logger.warning("期权波动率来源停更：%s", exc)
+            if record_failure:
+                self._tail_failures.append("qvix")
+                _record_log(trade_date, "qvix", "failed", 0, f"QVIX 数据停更：{exc}"[:240])
             return
         except Exception as exc:  # noqa: BLE001 - 波动率是增强读数，不该拖垮尾部链
-            logger.exception("中国波指采集失败")
-            self._tail_failures.append("qvix")
-            _record_log(trade_date, "qvix", "failed", 0, f"QVIX 采集失败：{type(exc).__name__}: {exc}"[:200])
+            logger.exception("期权波动率采集失败")
+            if record_failure:
+                self._tail_failures.append("qvix")
+                _record_log(trade_date, "qvix", "failed", 0, f"QVIX 采集失败：{type(exc).__name__}: {exc}"[:200])
             return
-        logger.info("中国波指 %s：写入 %d 行", trade_date, written)
+        logger.info("期权波动率 %s：写入 %d 行", trade_date, written)
 
     def _collect_futures_basis(self, trade_date: date) -> None:
         """期指年化基差：走 akshare、零配额，失败只登记不影响其它步骤。

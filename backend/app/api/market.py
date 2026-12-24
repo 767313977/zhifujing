@@ -1132,11 +1132,11 @@ def volatility_index(
     ),
     session: Session = Depends(get_research_db),
 ) -> VolatilityOut:
-    """中国波指（QVIX）：50ETF / 300ETF 期权隐含波动率（%）。
+    """期权隐含波动率：50ETF / 300ETF 的 30 天恒定到期平值隐含波动率（%）。
 
-    ⚠️ **不是交易所官方 iVX**（那条 2018 年停更）—— 数据由**期权论坛**按方差互换
-    思路合成，站内只负责落库与读取（见 `jobs/collect_qvix.py` 与 `models.VolatilityDaily`）。
-    加权方案不在我们手里，这是「直取现成指数，换 10 年历史 + 零计算」的取舍。
+    数据源：上交所官方期权风险指标（每合约 Delta / 隐含波动率），由站内合成为
+    30 天恒定到期平值 IV（见 `jobs/collect_qvix.py` 与 `models.VolatilityDaily`）。
+    旧源期权论坛 QVIX 自 2026-11-18 起断更，2026-12-24 换源并全历史重算。
 
     单位是百分数（17.95 = 17.95%），**与指数反向**：指数跌、波动率升。分位与
     OBV / ERP 同一套 `percentile_score`，**必须读全表算**再切展示窗口。

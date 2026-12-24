@@ -7,7 +7,7 @@
 """
 
 from contextlib import contextmanager
-from datetime import date, timedelta
+from datetime import date
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -122,18 +122,22 @@ def _qvix_engine():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
-        for offset in range(0, 9):
-            day = date(2026, 12, 16) + timedelta(days=offset)
+        for day in (
+            date(2026, 12, 16),
+            date(2026, 12, 17),
+            date(2026, 12, 18),
+            date(2026, 12, 21),
+            date(2026, 12, 22),
+            date(2026, 12, 23),
+            date(2026, 12, 24),
+        ):
             session.add(TradeCalendar(trade_date=day))
         session.add(MarketSentiment(trade_date=date(2026, 12, 24)))
         session.commit()
     return engine
 
 
-def test_qvix_refresh_detects_stale_upstream(monkeypatch):
-    """来源还能返回历史行、但最新日期停在 11-18 → 必须抛 QvixStaleError 且不写库。"""
-    engine = _qvix_engine()
-
+def _qvix_scope(monkeypatch, engine):
     @contextmanager
     def scope():
         with Session(engine) as session:
@@ -142,22 +146,90 @@ def test_qvix_refresh_detects_stale_upstream(monkeypatch):
 
     monkeypatch.setattr(collect_qvix, "session_scope", scope)
 
-    def fake_rows(_api: str, code: str, name: str) -> list[dict]:
-        return [
-            {
-                "trade_date": date(2026, 11, 17) + timedelta(days=i),
-                "code": code,
-                "name": name,
-                "close": 20.0 + i,
-            }
-            for i in range(2)
-        ]
 
-    monkeypatch.setattr(collect_qvix, "_rows", fake_rows)
+def _qvix_risk_rows(day_tag: str = "2026-12-01") -> list[dict]:
+    """合成的上交所风险指标行：两个到期月 + 调整合约/深度虚值合约（应被忽略）。"""
+    rows: list[dict] = []
+    specs = [
+        ("2612", 0.52, -0.48, 0.16, 0.18),
+        ("2701", 0.48, -0.52, 0.19, 0.21),
+    ]
+    for yymm, call_delta, put_delta, call_iv, put_iv in specs:
+        rows.append(
+            {
+                "CONTRACT_ID": f"510050C{yymm}M03000",
+                "DELTA_VALUE": str(call_delta),
+                "IMPLC_VOLATLTY": str(call_iv),
+                "TRADE_DATE": day_tag,
+            }
+        )
+        rows.append(
+            {
+                "CONTRACT_ID": f"510050P{yymm}M03000",
+                "DELTA_VALUE": str(put_delta),
+                "IMPLC_VOLATLTY": str(put_iv),
+                "TRADE_DATE": day_tag,
+            }
+        )
+        # 除权调整合约（A）与深度虚值合约：IV 再离谱也不该被选中
+        rows.append(
+            {
+                "CONTRACT_ID": f"510050C{yymm}A02900",
+                "DELTA_VALUE": "0.500",
+                "IMPLC_VOLATLTY": "0.900",
+                "TRADE_DATE": day_tag,
+            }
+        )
+        rows.append(
+            {
+                "CONTRACT_ID": f"510050P{yymm}A02900",
+                "DELTA_VALUE": "-0.500",
+                "IMPLC_VOLATLTY": "0.900",
+                "TRADE_DATE": day_tag,
+            }
+        )
+        rows.append(
+            {
+                "CONTRACT_ID": f"510050C{yymm}M04000",
+                "DELTA_VALUE": "0.05",
+                "IMPLC_VOLATLTY": "1.200",
+                "TRADE_DATE": day_tag,
+            }
+        )
+    return rows
+
+
+def test_qvix_computes_30d_atm_iv_from_sse_rows():
+    """按上交所风险指标合成 30 天平值 IV：VAR 插值、剔除调整合约与远虚值合约。"""
+    day = date(2026, 12, 1)
+    rows = collect_qvix._day_rows(day, _qvix_risk_rows(), {})
+
+    assert [row["code"] for row in rows] == ["QVIX50"]
+    # 2612 到期日 12-23（22 天，平值 IV=(0.16+0.18)/2=0.17）
+    # 2701 到期日 2027-01-27（57 天，平值 IV=(0.19+0.21)/2=0.20）
+    weight = (30 - 22) / (57 - 22)
+    expected = (
+        ((1 - weight) * 0.17**2 * 22 + weight * 0.20**2 * 57) / 30
+    ) ** 0.5 * 100
+    assert rows[0]["close"] == pytest.approx(expected, abs=0.02)
+    assert rows[0]["open"] == rows[0]["high"] == rows[0]["low"] == rows[0]["close"]
+
+
+def test_qvix_refresh_detects_stale_upstream(monkeypatch):
+    """最近交易日没数据、且落后超过 3 个交易日 → 必须抛 QvixStaleError 且不写库。"""
+    engine = _qvix_engine()
+    _qvix_scope(monkeypatch, engine)
+
+    def fake_fetch(day: date) -> list[dict]:
+        if day <= date(2026, 12, 18):
+            return _qvix_risk_rows(day.isoformat())
+        return []
+
+    monkeypatch.setattr(collect_qvix, "_fetch_risk", fake_fetch)
 
     with pytest.raises(collect_qvix.QvixStaleError) as excinfo:
         collect_qvix.refresh()
-    assert "2026-11-18" in str(excinfo.value)
+    assert "2026-12-18" in str(excinfo.value)
 
     with Session(engine) as session:
         count = session.scalar(select(func.count()).select_from(VolatilityDaily))
@@ -165,38 +237,53 @@ def test_qvix_refresh_detects_stale_upstream(monkeypatch):
 
 
 def test_qvix_refresh_writes_when_fresh(monkeypatch):
-    """来源最新日期跟上最近交易日时正常写库。"""
+    """最近交易日有数据时正常写库（覆盖最近缺失日）。"""
     engine = _qvix_engine()
-
-    @contextmanager
-    def scope():
-        with Session(engine) as session:
-            yield session
-            session.commit()
-
-    monkeypatch.setattr(collect_qvix, "session_scope", scope)
-
-    def fake_rows(_api: str, code: str, name: str) -> list[dict]:
-        return [
-            {
-                "trade_date": date(2026, 12, 23) + timedelta(days=i),
-                "code": code,
-                "name": name,
-                "close": 20.0 + i,
-            }
-            for i in range(2)
-        ]
-
-    monkeypatch.setattr(collect_qvix, "_rows", fake_rows)
+    _qvix_scope(monkeypatch, engine)
+    monkeypatch.setattr(
+        collect_qvix, "_fetch_risk", lambda day: _qvix_risk_rows(day.isoformat())
+    )
 
     written = collect_qvix.refresh()
 
-    assert written == 4  # 两个品种 × 两行
+    assert written == 7  # 7 个交易日 × 1 个品种（合成行只有 510050）
     with Session(engine) as session:
         days = session.scalars(
             select(VolatilityDaily.trade_date).order_by(VolatilityDaily.trade_date)
         ).all()
     assert max(days) == date(2026, 12, 24)
+
+
+def test_qvix_refresh_raises_when_all_days_fail(monkeypatch):
+    """来源全部失败 / 没有任何合约可用 → 显式报错，不能静默写 0 行。"""
+    engine = _qvix_engine()
+    _qvix_scope(monkeypatch, engine)
+
+    def boom(day: date) -> list[dict]:
+        raise collect_qvix.QvixFetchError(f"boom {day}")
+
+    monkeypatch.setattr(collect_qvix, "_fetch_risk", boom)
+
+    with pytest.raises(RuntimeError):
+        collect_qvix.refresh()
+
+
+def test_qvix_fetch_rejects_other_date_payload(monkeypatch):
+    """来源返回了别的交易日数据 → 必须报错，不能把错误日期的值写进库里。"""
+    monkeypatch.setattr(collect_qvix, "ensure_external_fetch", lambda _context: None)
+    monkeypatch.setattr(collect_qvix.time, "sleep", lambda _seconds: None)
+
+    class _Response:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"result": [{"TRADE_DATE": "2026-12-23", "CONTRACT_ID": "510050C2701M03000"}]}
+
+    monkeypatch.setattr(collect_qvix.requests, "get", lambda *args, **kwargs: _Response())
+
+    with pytest.raises(collect_qvix.QvixFetchError, match="其他日期"):
+        collect_qvix._fetch_risk(date(2026, 12, 24))
 
 
 def test_board_flow_prefers_stored_sector_members(monkeypatch):

@@ -593,13 +593,14 @@ export default function SentimentPage() {
               （与恐贪的计算基准同一条）
             </li>
             <li>
-              · 中国波指 QVIX = <span className="text-fg">期权隐含波动率</span>
+              · 期权隐含波动率 = <span className="text-fg">30 天恒定到期平值隐含波动率</span>
               （50ETF / 300ETF 两个品种，单位是百分数）—— 恐贪是「从个股统计出来的情绪」，
-              QVIX 是「期权市场用真金白银定价出来的恐慌」，两者常互相印证。
+              隐含波动率是「期权市场用真金白银定价出来的恐慌」，两者常互相印证。
               <span className="text-fg">与指数反向</span>：指数跌、波动率升；虚线是上证
-              收盘点位。⚠️ 它<span className="text-fg-muted">不是交易所官方 iVX</span>
-              （那条 2018 年停更），数据由期权论坛按方差互换思路合成、站内只落库与读取；
-              分位是滚动 <span className="num">250</span> 个交易日里的位置，曲线取最近
+              收盘点位。数据源是<span className="text-fg">上交所官方期权风险指标</span>
+              （每合约 Delta / 隐含波动率），站内取各到期月 Delta 最接近 ±0.5 的认购/认沽
+              取均值，再在跨 30 天的相邻到期月间按总方差插值；分位是滚动
+              <span className="num">250</span> 个交易日里的位置，曲线取最近
               <span className="num">250</span> 个交易日
             </li>
             <li>
