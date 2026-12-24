@@ -140,9 +140,9 @@
     },
     {
       "id": "E-CFFEX-01",
-      "purpose": "中金所持仓排名（akshare get_cffex_rank_table，www.cffex.com.cn）",
+      "purpose": "中金所持仓排名（akshare get_cffex_rank_table，www.cffex.com.cn，akshare 走 http）",
       "host_suffix": "cffex.com.cn",
-      "ports": [443],
+      "ports": [80, 443],
       "protocols": ["tcp", "tls"],
       "environments": ["development", "staging", "production"],
       "enabled": true

@@ -1,7 +1,8 @@
 """ERP 股债性价比采集（沪深300 盈利收益率 − 10Y 国债收益率）。
 
-- `pe_ttm`：沪深300 滚动市盈率，走 **iFinD EDB**（日频，列名
-  `滚动市盈率(TTM):沪深300（单位：倍）`）。回补按 `EDB_CHUNK_DAYS` 天一段
+- `pe_ttm`：沪深300 滚动市盈率，走 **iFinD EDB**（日频；列名
+  2026-12-24 起从 `滚动市盈率(TTM):沪深300（单位：倍）` 改成了
+  `市盈率:沪深300指数（单位：倍）`，取值见 `_pe_cell` 的分级匹配）。回补按 `EDB_CHUNK_DAYS` 天一段
   （380 天 ≈ 5 次调用），日常每天 1 次调用。这是本采集器**唯一的配额消耗**，
   失败按增强读数处理（尾部链登记 `erp`，不拖垮其它步骤）。
 - `bond_yield`：中国 10 年期国债收益率，走 **akshare** `bond_zh_us_rate`
@@ -45,11 +46,6 @@ EDB_CHUNK_DAYS = 90
 INDEX_CODE = "000300.SH"
 INDEX_NAME = "沪深300"
 
-# EDB 指标列名前缀（自然语言问句里也要用同花顺原始指标名，否则模糊匹配会跑偏，
-# 见 `IfindClient.edb_data` 的说明）
-PE_PREFIX = "滚动市盈率"
-
-
 def _as_date(raw: object) -> date | None:
     """EDB / akshare 的日期是 str 或 Timestamp，统一归一成 date。"""
     try:
@@ -59,10 +55,24 @@ def _as_date(raw: object) -> date | None:
 
 
 def _pe_cell(row: dict) -> float | None:
-    """按列名前缀找 PE 那一列（列名带单位后缀，写死全名会在单位调整后静默取不到）。"""
-    for key, raw in row.items():
-        if str(key).startswith(PE_PREFIX):
-            return to_float(raw)
+    """按列名找 PE 值（列名带单位后缀，不写死全名）。
+
+    2026-12-24 线上故障：iFinD EDB 把这列从「滚动市盈率(TTM):沪深300（单位：倍）」
+    改名成「市盈率:沪深300指数（单位：倍）」。原来按 `滚动市盈率` 前缀匹配，
+    改名后整列取不到 → ERP 连续 30 个交易日无 PE 直接报错。现在分三级兜底：
+    滚动/TTM > 带沪深300 > 任何含「市盈率」的列（这一问只问 PE，不会混进别的指标）。
+    """
+    candidates = [(str(key), raw) for key, raw in row.items() if "市盈率" in str(key)]
+    if not candidates:
+        return None
+    for predicate in (
+        lambda name: "滚动" in name or "ttm" in name.lower(),
+        lambda name: "沪深300" in name,
+        lambda name: True,
+    ):
+        for name, raw in candidates:
+            if predicate(name):
+                return to_float(raw)
     return None
 
 
