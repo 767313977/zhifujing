@@ -4,7 +4,7 @@ no_unregistered_route,PASS,unregistered=0
 no_unknown_classification,PASS,0 unknown
 shadow_default_off,PASS,empty env => off
 no_enforcement,PASS,shadow only
-model_files_unchanged,PASS,13 files vs 36feff21
+model_files_unchanged,PASS,13 files vs b900002d
 production_scheduler_unchanged,PASS,no diff
 cli_allowlist_guard,PASS,4 scripts opt-in
 key_provider_secret_repr_hidden,PASS,secret excluded from repr
