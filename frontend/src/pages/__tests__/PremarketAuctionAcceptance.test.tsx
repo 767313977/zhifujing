@@ -208,6 +208,7 @@ test('renders tabs, trade dates, quality, computed acceptance ratio and formula'
   expect(screen.getAllByText(/2026-12-24/).length).toBeGreaterThan(0)
   expect(screen.getByText('+3.21%')).toBeTruthy()
   expect(screen.getByText('+3.06%')).toBeTruthy()
+  expect(screen.getAllByText('+12.48%').length).toBeGreaterThan(0)
   expect(screen.getAllByText('+3.50pp').length).toBeGreaterThan(0)
   expect(screen.getAllByText(/09:31 观测价 ÷ 09:25 竞价价 − 1/).length).toBeGreaterThan(0)
   expect(screen.getByText('0926 覆盖率')).toBeTruthy()
@@ -296,8 +297,10 @@ test('non-VALID auction quality blocks computed ratio but keeps valid post-open 
   renderPage()
   await waitFor(() => expect(screen.getByText('票600010')).toBeTruthy())
   expect(screen.getByText('50.00')).toBeTruthy()
-  // 竞价质量非 VALID 时承接变化率列为「—」，不计算伪造数值
-  expect(screen.queryByText('+4.00%')).toBeNull()
+  // 09:31 观测涨幅仍按现有 post_open_pct 展示（VALID 承接）
+  expect(screen.getByText('+4.00%')).toBeTruthy()
+  // 竞价质量非 VALID 时承接变化率列为「—」，不计算伪造数值（50/109−1=-54.13% 不得出现）
+  expect(screen.queryByText('-54.13%')).toBeNull()
   expect(screen.getAllByText('—').length).toBeGreaterThan(0)
   expect(screen.getAllByText(/缺少 0926 竞价终值|缺少 0926 帧/).length).toBeGreaterThan(0)
 })

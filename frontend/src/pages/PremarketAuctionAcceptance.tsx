@@ -136,6 +136,11 @@ function copyColumns(statusByCode: Map<string, string | null>): TableColumn<Auct
         row.post_open_quality_status === 'VALID' ? row.post_open_price : null,
     },
     {
+      label: '09:31 观测涨幅（%）',
+      value: (row) =>
+        row.post_open_quality_status === 'VALID' ? row.post_open_pct : null,
+    },
+    {
       label: '承接变化率（%）',
       value: (row) => acceptanceRatioValue(row),
     },
@@ -544,6 +549,12 @@ export default function PremarketAuctionAcceptance() {
                     <th title="0931 帧开盘后观测价；仅在承接质量 VALID 时展示">
                       09:31 观测价
                     </th>
+                    <th
+                      className="max-xl:hidden"
+                      title="9:31 现价 ÷ 昨收 − 1（%，现有字段 post_open_pct，即旧盘前页「开盘后」列同口径）"
+                    >
+                      09:31 观测涨幅
+                    </th>
                     <th title="承接变化率 =（09:31 观测价 ÷ 09:25 竞价价 − 1）× 100%；仅在两时点质量均为 VALID 时计算">
                       承接变化率
                     </th>
@@ -602,6 +613,9 @@ export default function PremarketAuctionAcceptance() {
                         >
                           {postOpenText(row)}
                         </td>
+                        <td className={`num max-xl:hidden ${toneOf(row.post_open_pct)}`}>
+                          {fmtPct(row.post_open_pct)}
+                        </td>
                         <td
                           className={`num ${ratio != null ? toneOf(ratio) : 'text-[12px] text-fg-muted'}`}
                           title={
@@ -655,7 +669,8 @@ export default function PremarketAuctionAcceptance() {
           本页全部数据来自现有 <span className="num">GET /api/auction/anomaly</span> 与{' '}
           <span className="num">GET /api/premarket/summary</span>，数据时间以 0926 / 0931 帧的源报价时间与日期级质量为准。
           「09:25 竞价价」取 0926 帧竞价终值；A 股开盘价 = 集合竞价成交价，所以今开与 09:25 竞价价恒等。
-          「09:31 观测价」取 0931 帧开盘后价格，仅在承接质量为帧级完整（VALID）时展示。
+          「09:31 观测价」取 0931 帧开盘后价格，仅在承接质量为帧级完整（VALID）时展示；
+          「09:31 观测涨幅」= 9:31 现价 ÷ 昨收 − 1（%，现有字段 post_open_pct，与旧盘前页「开盘后」列同一口径）。
           「开盘状态」来自现有盘前摘要接口的昨日涨停 / 炸板状态（竞价涨停 / 竞价跌停 / 高开 / 平开 / 低开，沿用既有口径），其余行显示「—」。
           「承接变化率」为前端展示派生值：<span className="text-fg">(09:31 观测价 ÷ 09:25 竞价价 − 1) × 100%</span>，
           仅在竞价与承接两时点质量均为 VALID 且价格均有效时计算；任一缺失 / 非有效时显示「开盘观测数据缺失」或「—」，绝不填 0 或用旧日价格。
