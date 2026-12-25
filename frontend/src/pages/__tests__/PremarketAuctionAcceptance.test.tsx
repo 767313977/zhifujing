@@ -162,7 +162,20 @@ function summaryPayload(overrides: Partial<PremarketSummary> = {}): PremarketSum
     auction_result_count: 5180,
     auction_updated_at: '2026-12-25T09:31:08',
     note: null,
-    limit_up: [],
+    limit_up: [
+      {
+        code: '601127',
+        name: '赛力斯',
+        pool_type: '涨停',
+        consecutive: 2,
+        prev_close: 100.02,
+        prev_high: 100.02,
+        auction_price: 109,
+        auction_pct: 8.98,
+        post_open_pct: 12.48,
+        status: '高开',
+      },
+    ],
     wudao: [],
     watchlist: [],
     ...overrides,
@@ -198,6 +211,8 @@ test('renders tabs, trade dates, quality, computed acceptance ratio and formula'
   expect(screen.getAllByText('+3.50pp').length).toBeGreaterThan(0)
   expect(screen.getAllByText(/09:31 观测价 ÷ 09:25 竞价价 − 1/).length).toBeGreaterThan(0)
   expect(screen.getByText('0926 覆盖率')).toBeTruthy()
+  expect(screen.getByText('开盘状态')).toBeTruthy()
+  await waitFor(() => expect(screen.getByText('高开')).toBeTruthy())
   expect(screen.getAllByText('98.0%（PARTIAL）').length).toBeGreaterThan(0)
   expect(screen.getByText(/帧级采集质量（2 帧）/)).toBeTruthy()
   await waitFor(() =>

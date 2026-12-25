@@ -117,36 +117,39 @@ function postOpenText(row: AuctionAnomalyRow): string {
   return openObservationText(row.post_open_quality_status) ?? '开盘观测数据缺失'
 }
 
-const COPY_COLUMNS: TableColumn<AuctionAnomalyRow>[] = [
-  { label: '代码', value: (row) => row.code },
-  { label: '名称', value: (row) => row.name },
-  {
-    label: '昨日',
-    value: (row) => prevStatusText(row.prev_limit_status, row.prev_board_height),
-  },
-  { label: '09:25 竞价价/今开', value: (row) => row.auction_price },
-  { label: '09:25 竞价涨幅', value: (row) => row.auction_pct },
-  { label: '09:25 竞价金额', value: (row) => row.auction_amount },
-  { label: '竞价额占比', value: (row) => row.auction_amount_ratio },
-  {
-    label: '09:31 观测价',
-    value: (row) =>
-      row.post_open_quality_status === 'VALID' ? row.post_open_price : null,
-  },
-  {
-    label: '承接变化率（%）',
-    value: (row) => acceptanceRatioValue(row),
-  },
-  { label: '9:25→9:31 涨幅变化（百分点）', value: (row) => row.pct_change_after_auction },
-  {
-    label: '竞价质量',
-    value: (row) => QUALITY_LABEL[row.auction_quality_status] ?? row.auction_quality_status,
-  },
-  {
-    label: '承接质量',
-    value: (row) => QUALITY_LABEL[row.post_open_quality_status] ?? row.post_open_quality_status,
-  },
-]
+function copyColumns(statusByCode: Map<string, string | null>): TableColumn<AuctionAnomalyRow>[] {
+  return [
+    { label: '代码', value: (row) => row.code },
+    { label: '名称', value: (row) => row.name },
+    {
+      label: '昨日',
+      value: (row) => prevStatusText(row.prev_limit_status, row.prev_board_height),
+    },
+    { label: '开盘状态', value: (row) => statusByCode.get(row.code) ?? null },
+    { label: '09:25 竞价价/今开', value: (row) => row.auction_price },
+    { label: '09:25 竞价涨幅', value: (row) => row.auction_pct },
+    { label: '09:25 竞价金额', value: (row) => row.auction_amount },
+    { label: '竞价额占比', value: (row) => row.auction_amount_ratio },
+    {
+      label: '09:31 观测价',
+      value: (row) =>
+        row.post_open_quality_status === 'VALID' ? row.post_open_price : null,
+    },
+    {
+      label: '承接变化率（%）',
+      value: (row) => acceptanceRatioValue(row),
+    },
+    { label: '9:25→9:31 涨幅变化（百分点）', value: (row) => row.pct_change_after_auction },
+    {
+      label: '竞价质量',
+      value: (row) => QUALITY_LABEL[row.auction_quality_status] ?? row.auction_quality_status,
+    },
+    {
+      label: '承接质量',
+      value: (row) => QUALITY_LABEL[row.post_open_quality_status] ?? row.post_open_quality_status,
+    },
+  ]
+}
 
 export default function PremarketAuctionAcceptance() {
   const [date, setDate] = useState<string | null>(null)
@@ -223,6 +226,11 @@ export default function PremarketAuctionAcceptance() {
   }
 
   const selected = data?.groups.find((item) => item.group === group) ?? null
+  // 旧盘前页「状态」列（竞价涨停/竞价跌停/高开/平开/低开）沿用现有摘要接口字段，
+  // 按代码带回到承接榜（仅昨日涨停 / 炸板池覆盖；其余行显示「—」）。
+  const openStatusByCode = new Map(
+    (meta?.limit_up ?? []).map((item) => [item.code, item.status] as const),
+  )
   const tradeDate = data?.trade_date ?? null
   const prevTradeDate = data?.prev_trade_date ?? meta?.prev_trade_date ?? null
   const qualityLabel = data
@@ -434,7 +442,11 @@ export default function PremarketAuctionAcceptance() {
                 ? `总 ${selected.total} · 竞价有效 ${selected.auction_valid_count} · 承接有效 ${selected.post_open_valid_count} · 全完整 ${selected.fully_valid_count}`
                 : '—'}
               {!loading && !error && data && data.rows.length > 0 && (
-                <TableCopyActions rows={data.rows} columns={COPY_COLUMNS} className="ml-3" />
+                <TableCopyActions
+                  rows={data.rows}
+                  columns={copyColumns(openStatusByCode)}
+                  className="ml-3"
+                />
               )}
             </span>
           }
@@ -501,6 +513,12 @@ export default function PremarketAuctionAcceptance() {
                     <th className="!text-left" title="昨日连板 / 炸板 / 断板属性">
                       昨日
                     </th>
+                    <th
+                      className="!text-left"
+                      title="来自现有 GET /api/premarket/summary 的 limit_up[].status（竞价涨停 / 竞价跌停 / 高开 / 平开 / 低开；仅昨日涨停 / 炸板票有值）"
+                    >
+                      开盘状态
+                    </th>
                     <th title="0926 竞价终值。A 股开盘价 = 集合竞价成交价，与 09:25 竞价价恒等（现有数据契约）">
                       09:25 竞价价 / 今开
                     </th>
@@ -560,6 +578,9 @@ export default function PremarketAuctionAcceptance() {
                         </td>
                         <td className="!text-left">
                           {prevStatusText(row.prev_limit_status, row.prev_board_height)}
+                        </td>
+                        <td className="!text-left text-fg-muted">
+                          {openStatusByCode.get(row.code) ?? '—'}
                         </td>
                         <td className="num" title={row.quality_reasons.length ? reasonList(row) : undefined}>
                           {row.auction_price != null ? fmtNum(row.auction_price, 2) : '—'}
@@ -635,6 +656,7 @@ export default function PremarketAuctionAcceptance() {
           <span className="num">GET /api/premarket/summary</span>，数据时间以 0926 / 0931 帧的源报价时间与日期级质量为准。
           「09:25 竞价价」取 0926 帧竞价终值；A 股开盘价 = 集合竞价成交价，所以今开与 09:25 竞价价恒等。
           「09:31 观测价」取 0931 帧开盘后价格，仅在承接质量为帧级完整（VALID）时展示。
+          「开盘状态」来自现有盘前摘要接口的昨日涨停 / 炸板状态（竞价涨停 / 竞价跌停 / 高开 / 平开 / 低开，沿用既有口径），其余行显示「—」。
           「承接变化率」为前端展示派生值：<span className="text-fg">(09:31 观测价 ÷ 09:25 竞价价 − 1) × 100%</span>，
           仅在竞价与承接两时点质量均为 VALID 且价格均有效时计算；任一缺失 / 非有效时显示「开盘观测数据缺失」或「—」，绝不填 0 或用旧日价格。
           「9:25→9:31 涨幅变化（百分点）」直接来自现有字段{' '}
