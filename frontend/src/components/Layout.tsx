@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/authContext'
 import { useTheme } from '../lib/themeContext'
+import { PREMARKET_ACCEPTANCE_PATH, PREMARKET_MOVERS_PATH } from '../lib/premarketRoutes'
 import Footer from './Footer'
 import StockResearchHost from './StockResearchHost'
 import UserMenu from './UserMenu'
@@ -17,14 +18,16 @@ interface NavItem {
 /**
  * 固定项（规范 v1 §4.1，2026-11-01）：**顺序是用户点名的，不要调换**。
  *
- * 7 个入口全是一天里反复用的页面：复盘 → 盘前 → 涨停 / 板块 → 选股名单 → 自选。
+ * 8 个入口全是一天里反复用的页面：复盘 → 竞价异动 / 竞价承接 → 涨停 / 板块 → 选股名单 → 自选。
  * 其余入口按领域收进 `GROUPS`，**一个都没删**，URL 与书签全部不变。
  */
 const PINNED: NavItem[] = [
   { to: '/', label: '今日复盘', end: true },
-  // 盘前 / 开盘（FEAT-PREMARKET，2026-10-31）：服务 9:15–10:00 的短线习惯，
-  // 纯读库（昨日涨停今开 + 悟道名单 + 自选），不做分时盯盘。
-  { to: '/premarket', label: '盘前' },
+  // 盘前区域（ZFJ-PREMARKET-AUCTION-MIGRATION-R1，2026-12-25）：原「盘前」单一入口
+  // 替换为两个并列入口「竞价异动」「竞价承接」；旧 `/premarket` 路由保留并重定向到竞价异动。
+  // 两个入口相邻、样式与其它固定项一致，不保留第三个「盘前」入口。
+  { to: PREMARKET_MOVERS_PATH, label: '竞价异动' },
+  { to: PREMARKET_ACCEPTANCE_PATH, label: '竞价承接' },
   { to: '/limit-up', label: '涨停复盘' },
   { to: '/sectors', label: '板块题材' },
   // ⚠️ `end: true` 是必须的：`胜率跟踪` 挂在 `/patterns/track` 下（现在收在「选股」组里），
@@ -107,11 +110,11 @@ function isActivePath(pathname: string, item: NavItem): boolean {
 /**
  * 顶栏导航（规范 v1 §4.1，2026-11-01 改版）。
  *
- * 结构：7 个固定项平铺 + 5 个分组下拉。历史背景：
+ * 结构：8 个固定项平铺 + 5 个分组下拉。历史背景：
  * 2026-10-23 曾做过「主项 + 更多 ▾」收纳，2026-10-24 用户要求「不要压缩、全部平铺」；
  * 现在入口涨到 21 个，规范 v1 重新要求按领域收组 —— 这次是**有明确分组**的收纳，
  * 不是把东西塞进「更多」，所以不违背当时那条「别多一次点击」的诉求：
- * 常用 7 个仍然一点就到，其余按领域最多多一次点击。
+ * 常用 8 个仍然一点就到，其余按领域最多多一次点击。
  *
  * ⚠️ 分组按钮**不要塞进任何 overflow 容器**：下拉菜单是绝对定位，挂在会裁切
  * 的祖先里会被切掉一半。2026-11-01 起固定项那条 nav 改成 `shrink-0`（不再横滑），
@@ -378,7 +381,7 @@ export default function Layout({ children, toolbar }: LayoutProps) {
 
           <span className="hidden h-4 w-px shrink-0 bg-line lg:block" />
 
-          {/* 桌面/平板（≥1024）：7 个固定项平铺。
+          {/* 桌面/平板（≥1024）：8 个固定项平铺。
               `shrink-0`（2026-11-01）：固定入口**任何宽度下都不许被压缩**。
               空间不够时让操作区自己横滑（见下面那段），而不是把最后几个入口裁掉
               —— 裁掉时没有任何提示，等于入口静默消失。 */}

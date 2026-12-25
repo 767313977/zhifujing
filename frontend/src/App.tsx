@@ -1,6 +1,11 @@
 import { Suspense, lazy } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, RequireAdmin, RequireAuth } from './lib/auth'
+import {
+  PREMARKET_ACCEPTANCE_PATH,
+  PREMARKET_LEGACY_PATH,
+  PREMARKET_MOVERS_PATH,
+} from './lib/premarketRoutes'
 import { StockResearchProvider } from './lib/StockResearchProvider'
 import { WatchlistProvider } from './lib/watchlist'
 
@@ -31,7 +36,8 @@ const Patterns = lazy(() => import('./pages/Patterns'))
 const PatternTrack = lazy(() => import('./pages/PatternTrack'))
 const PlansPage = lazy(() => import('./pages/Plans'))
 const PositionsPage = lazy(() => import('./pages/Positions'))
-const PremarketPage = lazy(() => import('./pages/Premarket'))
+const PremarketAuctionMovers = lazy(() => import('./pages/PremarketAuctionMovers'))
+const PremarketAuctionAcceptance = lazy(() => import('./pages/PremarketAuctionAcceptance'))
 const PoolsPage = lazy(() => import('./pages/Pools'))
 const PostMarketWorkbench = lazy(() => import('./pages/PostMarketWorkbench'))
 const ResearchPage = lazy(() => import('./pages/Research'))
@@ -103,12 +109,30 @@ export default function App() {
                   </RequireAuth>
                 }
               />
-              {/* 盘前 / 开盘（FEAT-PREMARKET）：昨日涨停今开 + 悟道名单 + 自选，纯读库 */}
+              {/* 盘前区域（ZFJ-PREMARKET-AUCTION-MIGRATION-R1）：原「盘前」页替换为
+                  「竞价异动」「竞价承接」两页；旧 `/premarket` 链接保留并兼容重定向
+                  （书签 / 刷新 / 前进后退不 404、不落到旧盘前页面）。 */}
               <Route
-                path="/premarket"
+                path={PREMARKET_LEGACY_PATH}
                 element={
                   <RequireAuth>
-                    <PremarketPage />
+                    <Navigate to={PREMARKET_MOVERS_PATH} replace />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path={PREMARKET_MOVERS_PATH}
+                element={
+                  <RequireAuth>
+                    <PremarketAuctionMovers />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path={PREMARKET_ACCEPTANCE_PATH}
+                element={
+                  <RequireAuth>
+                    <PremarketAuctionAcceptance />
                   </RequireAuth>
                 }
               />
